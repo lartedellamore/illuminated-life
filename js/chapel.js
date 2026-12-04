@@ -45,6 +45,8 @@ IL.STICKERS = [
   { id: "season", name: "The first season", icon: "spark", field: "soul", line: "One field, ninety days. God teaches by stages." },
   { id: "diary", name: "The first evening", icon: "pen", field: "heart", line: "Seven thanks, three prayers, one act of service. The day returned." },
   { id: "calendar", name: "Handed over", icon: "send", field: "home", line: "The Rule has left the app and entered your days." },
+  { id: "firstfruits", name: "First fruits", icon: "coin", field: "home", line: "Given first, before the month could ask. God loveth a cheerful giver." },
+  { id: "twobytwo", name: "Two by two", icon: "hands", field: "heart", line: "He sent them two and two before his face. Iron sharpens iron." },
   { id: "radiant", name: "Radiant", icon: "shield", field: "vocation", line: "A whole ladder climbed. Not a score: a practice that has become a habit, and a habit that has become you." }
 ];
 

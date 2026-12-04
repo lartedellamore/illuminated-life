@@ -138,7 +138,10 @@
       // The Icon Screen: dated results, and the answers of a sitting in progress. Shadow answers are never here.
       icono: { results: [], draft: null },
       diary: {}, journal: {},
-      treasury: { currency: "€", income: "", buckets: BUCKETS.map(([name, note, pct]) => ({ name, note, pct })) },
+      treasury: { currency: "€", income: "", buckets: BUCKETS.map(([name, note, pct]) => ({ name, note, pct })), tx: [], rules: {}, goals: [], months: {} },
+      // The accountability buddy: one person, an agreed rhythm, and private notes of the calls.
+      buddy: { name: "", reach: "", rhythm: "fortnight", weekday: 4, time: "19:00", agreed: "", next: "", fields: [], since: "", log: [] },
+      highlights: [], // the timeline of graces: { id, d, t, x, f, k }
       // The shape of an ordinary day, the person's own fixed commitments, and the first thing for a given date.
       day: { wake: "07:00", workStart: "09:00", workEnd: "17:30", bed: "22:30", workVaries: false, restDay: 0, fixed: [], first: {} },
       // The Guide: the date it was last finished, and the answers of an interview in progress.
@@ -248,6 +251,34 @@
     if (typeof tr.currency === "string") base.treasury.currency = tr.currency.slice(0, 4);
     base.treasury.income = str(tr.income, 20);
     base.treasury.buckets.forEach((b, i) => { const x = obj(tb[i]); if (typeof x.pct === "number" || typeof x.pct === "string") b.pct = str(x.pct, 8); });
+    // The ledger: whole cents, a valid date, a known place. A damaged line is dropped; ids are unique.
+    const PL = IL.MONEY_PLACES, okId = (v) => typeof v === "string" && /^[a-z0-9]{1,16}$/i.test(v), seenT = {}, freshId = (v, seen) => { let id = okId(v) ? v : uid(); while (seen[id]) id = uid(); seen[id] = true; return id; };
+    base.treasury.tx = (Array.isArray(tr.tx) ? tr.tx : []).slice(-8000).map((x) => {
+      const o = obj(x), a = Math.round(Number(o.a)); if (!isISO(o.d) || !Number.isFinite(a) || !a || Math.abs(a) > 1e11) return null;
+      return { id: freshId(o.id, seenT), d: o.d, a, t: str(o.t, 140).replace(/\s+/g, " ").trim() || "No description", c: PL.includes(o.c) ? o.c : "", s: o.s === "csv" ? "csv" : "hand" };
+    }).filter(Boolean);
+    const ru = obj(tr.rules); Object.keys(ru).filter((k) => k.length <= 60 && !UNSAFE.includes(k) && PL.includes(ru[k])).slice(-600).forEach((k) => { base.treasury.rules[k] = ru[k]; });
+    const seenG = {}, cents = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= 0 && n <= 1e11 ? n : 0; };
+    base.treasury.goals = (Array.isArray(tr.goals) ? tr.goals : []).slice(0, 60).map((x) => {
+      const o = obj(x), name = str(o.name, 80).trim(), target = cents(o.target); if (!name || !target) return null;
+      return { id: freshId(o.id, seenG), name, kind: o.kind === "debt" ? "debt" : "save", target, have: cents(o.have), by: isISO(o.by) ? o.by : "", done: isISO(o.done) ? o.done : "" };
+    }).filter(Boolean);
+    const mo = obj(tr.months); Object.keys(mo).filter((k) => /^\d{4}-(0[1-9]|1[0-2])$/.test(k)).sort().slice(-240).forEach((k) => { const note = str(obj(mo[k]).note); if (note) base.treasury.months[k] = { note }; });
+
+    const bu = obj(src.buddy), bd = base.buddy;
+    bd.name = str(bu.name, 60).trim(); bd.reach = str(bu.reach, 80).trim(); bd.agreed = str(bu.agreed, 1000); bd.next = str(bu.next, 1000);
+    bd.rhythm = IL.BUDDY.rhythms.some((r) => r[0] === bu.rhythm) ? bu.rhythm : "fortnight";
+    bd.weekday = Number.isInteger(bu.weekday) && bu.weekday >= 0 && bu.weekday <= 6 ? bu.weekday : 4;
+    bd.time = isTime(bu.time) ? bu.time : "19:00"; bd.since = isISO(bu.since) ? bu.since : "";
+    bd.fields = (Array.isArray(bu.fields) ? bu.fields : []).map(canonField).filter((id, i, arr) => id && arr.indexOf(id) === i);
+    const seenB = {}; bd.log = (Array.isArray(bu.log) ? bu.log : []).map((x) => { const o = obj(x); return isISO(o.d) ? { id: freshId(o.id, seenB), d: o.d, n: str(o.n, 2000) } : null; })
+      .filter(Boolean).sort((a, b) => a.d.localeCompare(b.d)).slice(-300);
+
+    const seenH = {};
+    base.highlights = (Array.isArray(src.highlights) ? src.highlights : []).slice(-1000).map((x) => {
+      const o = obj(x), t = str(o.t, 120).trim(); if (!t || !isISO(o.d)) return null;
+      return { id: freshId(o.id, seenH), d: o.d, t, x: str(o.x, 1000), f: canonField(o.f), k: ["goal", "debt", "buddy"].includes(o.k) ? o.k : "" };
+    }).filter(Boolean);
 
     const dy = obj(src.day), hhmm = (v, d) => (isTime(v) ? v : d), seenF = {}, old = L.iso(L.shift(new Date(), -7));
     base.day.wake = hhmm(dy.wake, "07:00"); base.day.bed = hhmm(dy.bed, "22:30");
@@ -310,6 +341,7 @@
     tab: "today", sub: null, open: null, gild: null, toast: null, showPrayer: false, day: null, diaryView: "diary",
     printKind: "rule", printRange: "month", today: todayISO(), mem: {}, later: {}, confirmFocus: null, editRule: null, updated: false,
     cal: null, calView: "month", calDay: null, calFocus: null, calWeek: null,
+    tre: "overview", treMonth: "", treFind: "", treUnplaced: false, imp: null, blog: false, bend: false, tlField: "all", tlTitle: "", tlDate: "", tlNewField: "",
     // The Icon Screen. The Shadow answers live here, in memory, and nowhere else.
     ico: { view: null, shadow: { a: [], vice: "", keep: false }, sitting: "", del: false }
   };
@@ -360,6 +392,8 @@
     send: "M4.5 12h13M12.5 6.5 18 12l-5.5 5.5",
     castle: "M5 20V9h3V6h2v3h4V6h2v3h3v11ZM9.5 20v-5h5v5M12 3.5v2.5M10.8 4.5h2.4",
     x: "M6 6l12 12M18 6 6 18",
+    hands: "M8.5 11.5 6 9a1.6 1.6 0 0 1 2.3-2.3l3.7 3.7 3.7-3.7A1.6 1.6 0 0 1 18 9l-6 6-1.6-1.6M4 20l4-4M20 20l-4-4",
+    line: "M7 4v16M7 6.5h.01M7 12h.01M7 17.5h.01M10.5 6.5H19M10.5 12H17M10.5 17.5H18",
     camera: "M5 8h2.6l1.5-2.3h5.8L16.4 8H19a1.7 1.7 0 0 1 1.7 1.7v7.6A1.7 1.7 0 0 1 19 19H5a1.7 1.7 0 0 1-1.7-1.7V9.7A1.7 1.7 0 0 1 5 8ZM12 16.4a3.1 3.1 0 1 0 0-6.2 3.1 3.1 0 0 0 0 6.2Z"
   };
   const icon = (n, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="${n === "more" ? 2.6 : 1.5}" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[n] || ICONS.spark}"/></svg>`;
@@ -518,6 +552,8 @@
     // A quiet invitation, until the Icon Screen has been taken once. Hidden in floor mode.
     if (!state.icono.results.length && !state.floorMode) { const dr = state.icono.draft, P = dr ? ICONO.panels[icoPanelOf(dr.step)] : null;
       h += `<button class="pane row link-row" id="today-icon" data-act="sub" data-s="icon">${badge("spark", false)}<span class="rowtext"><b>${dr ? "Go on with the Icon Screen" : "The Icon Screen"}</b><span>${dr ? "Your place is kept: Panel " + P.n + " of V, " + esc(P.name) + "." : "A mirror in five panels. About twenty minutes, once a year."}</span></span>${icon("chev", 18)}</button>`; }
+    const bdue = buddyDue();
+    if (bdue) h += `<button class="pane row link-row" data-act="sub" data-s="buddy">${badge("hands", false, "heart")}<span class="rowtext"><b>Your call with ${esc(state.buddy.name)}</b><span>${bdue === d ? "Due today" : "Due since " + esc(pretty(fromISO(bdue)))}${isTime(state.buddy.time) ? " · " + esc(state.buddy.time) : ""}</span></span>${icon("chev", 18)}</button>`;
     h += `<div class="pane pad switchrow"><div><b id="floor-lab">Floor mode</b><p class="note">For hard weeks. Today shows only your three floor lines. Nothing is counted against you.</p></div>
       <label class="switch"><input type="checkbox" id="floor-mode" data-toggle="floorMode" ${state.floorMode ? "checked" : ""} aria-labelledby="floor-lab"><span></span></label></div>`;
 
@@ -948,7 +984,9 @@
     ["review", "Season review", "Walk the fields, 0 to 7, and choose one", "grid"],
     ["year", "The Church's year", "The whole calendar, day by day", "calendar"],
     ...(GUIDE ? [["calendar", "Into my calendar", "Hand your Rule to Apple, Google or Outlook as a file", "send"]] : []),
-    ["treasury", "The Treasury", "First fruits, and an order for the rest", "coin"],
+    ["treasury", "The Treasury", "Income, giving, spending and goals, with the theology of money", "coin"],
+    ["buddy", "The accountability buddy", "One person, an agreed rhythm, a reminder to call", "hands"],
+    ["timeline", "The timeline of graces", "Highlights from every field, 0 to 7, on one line", "line"],
     ["prayers", "Prayers of the steward", "Morning, night, and the hard days", "flame"],
     ["stickers", "The sticker shelf", "Small gifts for firsts. Never scores", "star"],
     ["doorway", "A doorway, not a destination", "Six commitments to the Church, for a priest to read", "castle"],
@@ -956,7 +994,7 @@
     ["backup", "Keep my words safe", "Back up, restore, or erase what is on this device", "shield"],
     ["about", "About this app", "What it is, and what it must never become", "book"]
   ];
-  const SUBS = { model: Model, icon: Icono, review: Review, year: Year, treasury: Treasury, prayers: Prayers, companions: Companions, backup: Backup, about: About, stickers: Stickers, doorway: Doorway };
+  const SUBS = { model: Model, icon: Icono, review: Review, year: Year, treasury: Treasury, buddy: Buddy, timeline: Timeline, prayers: Prayers, companions: Companions, backup: Backup, about: About, stickers: Stickers, doorway: Doorway };
   if (GUIDE) { SUBS.guide = () => G.guide(); SUBS.calendar = () => G.calendar(); }
   function More() {
     if (!ui.sub || !SUBS[ui.sub]) return `<section class="stack"><h1 class="h1">More</h1><p class="lede">The model beneath the app, and the tools around it.</p>
@@ -1121,21 +1159,340 @@
   const money = (n) => esc(state.treasury.currency) + (Math.round(n * 100) / 100).toLocaleString(LOCALE, { maximumFractionDigits: 2 });
   const pctTotal = () => Math.round(state.treasury.buckets.reduce((n, b) => n + parseNum(b.pct), 0) * 100) / 100;
   const pctLine = (total) => (total === 100 ? "The six parts make one hundred." : "The parts add up to " + total + ". Adjust them to make one hundred.");
-  function Treasury() {
-    const T = state.treasury;
-    return `<h1 class="h1">The Treasury</h1><p class="lede">Give first. Then let every euro be told where to go.</p>
-      <div class="pane pad"><div class="frow">${input("treasury.income", T.income, "0", "Income this month", "num", "")}${input("treasury.currency", T.currency, "€", "Currency", "num")}</div>
-      <p class="note below">Write the amount as you usually do: 1.234,56 or 1234.56.</p>
-      ${T.buckets.map((b, i) => `<div class="bucket"><span><b>${esc(b.name)}</b><span class="note" style="display:block">${esc(b.note)}</span></span>
-        <input class="in pc" id="pc-${i}" inputmode="decimal" data-bind="treasury.buckets.${i}.pct" value="${esc(b.pct)}" aria-label="${esc(b.name)} percent" maxlength="8">
-        <span class="amt" data-amt="${i}">${money(bucketAmount(b))}</span></div>`).join("")}
-      <p class="note mt" id="pct-total" role="status">${pctLine(pctTotal())}</p></div>
-      <p class="note">The proportions are a starting pattern, not a rule of the Church. Set them with someone you trust. This is not financial advice.</p>
-      <p class="creed">Where your treasure is, there will your heart be also.</p>`;
-  }
   function refreshTreasury() {
     state.treasury.buckets.forEach((b, i) => { const el = root.querySelector(`[data-amt="${i}"]`); if (el) el.innerHTML = money(bucketAmount(b)); });
     const el = document.getElementById("pct-total"); if (el) el.textContent = pctLine(pctTotal());
+  }
+
+  /* ───────── the Treasury ─────────
+     Five rooms: the month at a glance, the ledger, the order (the six parts), goals and debts, and the theology of money.
+     Amounts are kept in cents, as whole numbers, so nothing is lost to rounding. Lines come by hand or from a bank's CSV file,
+     read here on the device (js/money.js). Nothing is sent anywhere. It lights, it never scores. */
+  const MT = IL.MONEY_THEOLOGY, MN = IL.money;
+  const TX_MAX = 8000;
+  const BUCKET_RC = ["rc-f0", "rc-f2", "rc-f1", "rc-f3", "rc-f4", "rc-f5"]; // first fruits keeps the gold of the centre
+  const mtext = (c) => state.treasury.currency + (c / 100).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const mc = (c) => esc(mtext(c));
+  const mcs = (c) => (c < 0 ? "−" : "") + mc(Math.abs(c));
+  const monthOf = (iso) => iso.slice(0, 7);
+  const isMonth = (s) => typeof s === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(s);
+  const monthName = (mk) => { const [y, m] = mk.split("-").map(Number); return fmt(new Date(y, m - 1, 1), { month: "long", year: "numeric" }); };
+  const shiftMonth = (mk, n) => { const [y, m] = mk.split("-").map(Number), d = new Date(y, m - 1 + n, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+  const shortDay = (iso) => fmt(fromISO(iso), { day: "numeric", month: "short" });
+  function placeName(c) {
+    if (c === "in") return "Income";
+    if (c === "move") return "Between my own accounts";
+    if (/^b[0-5]$/.test(c)) return state.treasury.buckets[+c[1]].name;
+    return "Not yet placed";
+  }
+  const placeOptions = (sel) => [["", "Not yet placed"], ["in", "Income"]].concat(state.treasury.buckets.map((b, i) => ["b" + i, b.name]), [["move", "Between my own accounts"]])
+    .map(([v, l]) => `<option value="${v}" ${sel === v ? "selected" : ""}>${esc(l)}</option>`).join("");
+
+  // One month, added up. A refund into a part makes that part smaller. Money moved between your own accounts is not counted.
+  function monthSums(mk) {
+    const s = { in: 0, out: 0, b: [0, 0, 0, 0, 0, 0], unplaced: 0, n: 0, payees: {}, names: {} };
+    state.treasury.tx.forEach((x) => {
+      if (x.d.slice(0, 7) !== mk) return; s.n++;
+      if (x.c === "move") return;
+      if (x.c === "in") { s.in += x.a; return; }
+      if (x.c === "") { s.unplaced++; if (x.a > 0) { s.in += x.a; return; } s.out += -x.a; }
+      else { const i = +x.c[1]; s.b[i] += -x.a; s.out += -x.a; }
+      if (x.a < 0) { const k = MN.key(x.t) || x.t.toLowerCase(); s.payees[k] = (s.payees[k] || 0) - x.a; if (!s.names[k]) s.names[k] = x.t.split(" · ")[0].slice(0, 40); }
+    });
+    return s;
+  }
+  // The share of each part for the month: from what actually came in, or from the expected income while nothing has.
+  const shareBase = (s) => (s.in > 0 ? s.in : Math.round(parseNum(state.treasury.income) * 100));
+  const shareOf = (i, base) => Math.round((base * parseNum(state.treasury.buckets[i].pct)) / 100);
+
+  function insights(mk, s) {
+    const T = state.treasury, base = shareBase(s), out = [], intent = parseNum(T.buckets[0].pct);
+    if (!s.n) { out.push(["Nothing is written for " + monthName(mk) + " yet. Add a line by hand, or bring in your bank's file in the Ledger.", "ledger"]); return out; }
+    if (s.in > 0) {
+      const pct = Math.round((s.b[0] / s.in) * 1000) / 10, want = Math.round((s.in * intent) / 100);
+      if (intent > 0 && s.b[0] >= want) out.push(["First fruits given: " + mtext(s.b[0]) + ", " + pct + "% of what came in. Thanks be to God.", ""]);
+      else if (intent > 0) out.push(["Given so far: " + mtext(s.b[0]) + " (" + pct + "%). Your intention is " + intent + "%: " + mtext(want - s.b[0]) + " more would keep it.", "order"]);
+    }
+    if (s.unplaced) out.push([s.unplaced + (s.unplaced === 1 ? " line waits" : " lines wait") + " for a place.", "unplaced"]);
+    for (let i = 1; i < 6; i++) { const sh = shareOf(i, base); if (sh > 0 && s.b[i] > sh) out.push([T.buckets[i].name + " is " + mtext(s.b[i] - sh) + " beyond its share this month.", ""]); }
+    const top = Object.keys(s.payees).sort((a, b) => s.payees[b] - s.payees[a]).slice(0, 3);
+    if (top.length) out.push(["Most went to: " + top.map((k) => s.names[k] + " (" + mtext(s.payees[k]) + ")").join(", ") + ".", ""]);
+    if (s.in > 0 && s.out > s.in) out.push(["More went out than came in: " + mtext(s.out - s.in) + ". Look at it once, calmly, with the figures in front of you, and bring it to prayer.", ""]);
+    T.goals.filter((g) => !g.done && isISO(g.by) && g.by > todayISO()).forEach((g) => {
+      const left = g.target - g.have, months = Math.max(1, Math.round(L.daysBetween(new Date(), fromISO(g.by)) / 30.4));
+      if (left > 0) out.push([(g.kind === "debt" ? "To be free of " : "To reach ") + g.name + " by " + prettyISO(g.by) + ": about " + mtext(Math.ceil(left / months)) + " a month.", "goals"]);
+    });
+    return out;
+  }
+
+  function treNav() {
+    const tabs = [["overview", "The month"], ["ledger", "Ledger"], ["order", "The order"], ["goals", "Goals and debts"], ["theology", "Theology of money"]];
+    return `<div class="tnav" role="group" aria-label="The Treasury">${tabs.map(([v, l]) => `<button class="pill ${ui.tre === v ? "gold" : ""}" data-act="tre" data-v="${v}" aria-pressed="${ui.tre === v}">${l}</button>`).join("")}</div>`;
+  }
+  const monthBar = () => `<div class="mbar"><button class="icobtn" data-act="tremonth" data-n="-1" aria-label="The month before">${icon("chev", 18)}</button>
+    <b>${esc(monthName(ui.treMonth))}</b><button class="icobtn fwd" data-act="tremonth" data-n="1" aria-label="The month after">${icon("chev", 18)}</button></div>`;
+
+  function Treasury() {
+    if (!isMonth(ui.treMonth)) ui.treMonth = monthOf(todayISO());
+    const room = { overview: treOverview, ledger: treLedger, order: treOrder, goals: treGoals, theology: treTheology }[ui.tre] || treOverview;
+    return `<h1 class="h1">The Treasury</h1><p class="lede">Receive, bless, spend, return. Money is one more place where love becomes visible.</p>
+      ${treNav()}${room()}<p class="creed">Where thy treasure is, there is thy heart also.</p>`;
+  }
+
+  function treOverview() {
+    const T = state.treasury, mk = ui.treMonth, s = monthSums(mk), base = shareBase(s), left = s.in - s.out;
+    const card = (cls, rub, val, line) => `<div class="pane pad mcard ${cls}"><span class="rub">${rub}</span><b class="mnum">${val}</b><span class="note">${line}</span></div>`;
+    const cards = `<div class="mcards">
+      ${card("rc-f1", "Received", mc(s.in), "Income, with thanks")}
+      ${card("rc-f0", "Returned", mc(s.b[0]), s.in > 0 ? Math.round((s.b[0] / s.in) * 1000) / 10 + "% given first" : "First fruits and alms")}
+      ${card("rc-f3", "Spent", mc(s.out - s.b[0]), "Justice, providence, needs, calling, gladness")}
+      ${card(left < 0 ? "rc-f2" : "rc-f4", "Still in hand", mcs(left), left < 0 ? "More went out than came in" : "Not yet told where to go")}</div>`;
+    const bars = T.buckets.map((b, i) => {
+      const sh = shareOf(i, base), w = sh > 0 ? Math.min(100, Math.round((s.b[i] / sh) * 100)) : s.b[i] > 0 ? 100 : 0;
+      return `<div class="pbar ${BUCKET_RC[i]}"><div class="pbar-top"><b>${esc(b.name)}</b><span>${mc(s.b[i])}<span class="note"> of ${mc(sh)}</span></span></div>
+        <div class="pbar-track" role="img" aria-label="${esc(b.name)}: ${esc(mtext(s.b[i]))} of a share of ${esc(mtext(sh))}"><i style="width:${w}%"></i></div></div>`;
+    }).join("");
+    const ins = insights(mk, s).map(([t, go]) => `<li>${esc(t)}${go ? ` <button class="link sm" data-act="${go === "unplaced" ? "treunplaced" : "tre"}" data-v="${go === "unplaced" ? "ledger" : esc(go)}">${go === "order" ? "See the order" : go === "goals" ? "Goals" : "Open"}</button>` : ""}</li>`).join("");
+    const note = (T.months[mk] && T.months[mk].note) || "";
+    return `${monthBar()}${cards}
+      <div class="tgrid">
+        <div class="stack"><div class="pane pad"><h2 class="rub">The six parts this month</h2>${bars}
+          <p class="note mt">Shares are taken from ${s.in > 0 ? "what came in this month" : "your expected income, until something comes in"}. Change them under <button class="link sm" data-act="tre" data-v="order">The order</button>.</p></div>
+          ${yearStrip(mk)}</div>
+        <div class="stack"><div class="pane pad"><h2 class="rub">What the figures say</h2><ul class="plain ins">${ins}</ul></div>
+          <div class="pane pad"><h2 class="rub">The hour with the figures</h2><p class="sub">Once a month, in God's presence. Read the lines, then answer slowly.</p>
+            <ol class="mex">${MT.examen.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>
+            ${area("treasury.months." + mk + ".note", note, "What I see, and the one thing I will change.", "My notes for " + monthName(mk), 4)}</div></div>
+      </div>`;
+  }
+  // The year at a glance: what came in, what went out, what was given, month by month.
+  function yearStrip(mk) {
+    const y = mk.slice(0, 4), months = Array.from({ length: 12 }, (_, i) => y + "-" + String(i + 1).padStart(2, "0"));
+    const sums = months.map((m) => monthSums(m)), max = Math.max(1, ...sums.map((s) => Math.max(s.in, s.out)));
+    const tot = sums.reduce((a, s) => ({ in: a.in + s.in, out: a.out + s.out, give: a.give + s.b[0] }), { in: 0, out: 0, give: 0 });
+    const h = (v) => Math.max(v > 0 ? 3 : 0, Math.round((v / max) * 72));
+    return `<div class="pane pad"><h2 class="rub">The year ${esc(y)}</h2>
+      <div class="ystrip">${months.map((m, i) => { const s = sums[i];
+        return `<button class="ycol ${m === mk ? "now" : ""}" data-act="tregomonth" data-m="${m}" aria-label="${esc(monthName(m))}: in ${esc(mtext(s.in))}, out ${esc(mtext(s.out))}, given ${esc(mtext(s.b[0]))}">
+          <span class="ybars"><i class="yi" style="height:${h(s.in)}px"></i><i class="yo" style="height:${h(s.out)}px"></i><i class="yg" style="height:${h(s.b[0])}px"></i></span><span class="ym">${esc(fmt(fromISO(m + "-01"), { month: "narrow" }))}</span></button>`; }).join("")}</div>
+      <ul class="ykey"><li><i class="yi"></i>In ${mc(tot.in)}</li><li><i class="yo"></i>Out ${mc(tot.out)}</li><li><i class="yg"></i>Given ${mc(tot.give)}</li></ul></div>`;
+  }
+
+  function treLedger() {
+    const T = state.treasury, f = (ui.treFind || "").trim().toLowerCase(), mk = ui.treMonth;
+    let list = T.tx.filter((x) => (f ? (x.t + " " + placeName(x.c)).toLowerCase().includes(f) : x.d.slice(0, 7) === mk));
+    if (ui.treUnplaced) list = list.filter((x) => x.c === "");
+    list = list.slice().sort((a, b) => b.d.localeCompare(a.d) || b.a - a.a);
+    const shown = list.slice(0, 400), unplacedAll = T.tx.filter((x) => x.c === "").length;
+    const imp = ui.imp;
+    return `${f ? "" : monthBar()}
+      <div class="tgrid">
+      <div class="stack">
+        <div class="pane pad"><h2 class="rub">Write a line</h2>
+          <div class="frow"><label class="fieldset fix"><span class="lab">Date</span><input class="in" type="date" id="tx-d" data-draft value="${esc(todayISO())}"></label>
+            <label class="fieldset"><span class="lab">Amount</span><input class="in" id="tx-a" data-draft inputmode="decimal" placeholder="12,50"></label></div>
+          <label class="fieldset"><span class="lab">What it was</span><input class="in" id="tx-t" data-draft maxlength="140" placeholder="e.g. Albert Heijn, a gift to the parish"></label>
+          <div class="frow"><label class="fieldset"><span class="lab">Where it belongs</span><select class="in" id="tx-c" data-draft>${placeOptions("b3")}</select></label>
+            <div class="fix"><button class="gold-btn" data-act="txadd">Add</button></div></div>
+          <p class="note">Income goes in as it is. Everything else is counted as going out.</p></div>
+        <div class="pane pad"><h2 class="rub">Bring in a bank statement</h2>
+          ${imp ? `<div class="confirm" role="group" aria-label="Bring in these lines"><p>${esc(imp.format)} file: ${imp.fresh.length} new ${imp.fresh.length === 1 ? "line" : "lines"}, from ${esc(prettyISO(imp.from))} to ${esc(prettyISO(imp.to))}.${imp.dup ? " " + imp.dup + " already here, left out." : ""}${imp.skipped ? " " + imp.skipped + " without a date or amount, left out." : ""} ${imp.placed} placed by a first guess; check them.</p>
+            <div class="btnrow">${imp.fresh.length ? `<button class="gold-btn" data-act="impyes">Bring them in</button>` : ""}<button class="pill" data-act="impno">${imp.fresh.length ? "Not now" : "Close"}</button></div></div>`
+          : `<p class="sub">Export your statement from your bank's website or app (or from PocketSmith) as a CSV file, and choose it here. It is read on this device and never sent anywhere. A month brought in twice adds nothing twice.</p>
+            ${PREVIEW ? "" : `<input class="mt" type="file" id="csv-file" accept=".csv,.txt,text/csv,text/plain" aria-label="Choose a bank statement file">`}
+            <p class="note mt">Works with ING, Rabobank, ABN AMRO, bunq, Revolut, ASN, Triodos, Knab, PocketSmith and most others.</p>`}</div>
+        ${Object.keys(T.rules).length ? `<div class="pane quiet pad"><h2 class="rub">What the Treasury has learned</h2><p class="sub">When you place a line, lines like it go to the same place next time. ${Object.keys(T.rules).length} ${Object.keys(T.rules).length === 1 ? "pattern" : "patterns"} so far.</p>
+          <div class="btnrow mt"><button class="pill" data-act="rulesclear">Forget what it learned</button></div></div>` : ""}
+      </div>
+      <div class="stack">
+        <div class="pane pad">
+          <div class="frow"><label class="fieldset"><span class="lab">Find</span><input class="in" id="tx-find" value="${esc(ui.treFind || "")}" placeholder="Search every month" autocomplete="off"></label></div>
+          <div class="btnrow"><button class="pill ${ui.treUnplaced ? "gold" : ""}" data-act="treunplaced" aria-pressed="${!!ui.treUnplaced}">Only lines without a place${unplacedAll ? " (" + unplacedAll + ")" : ""}</button>
+            ${unplacedAll ? `<button class="pill" data-act="txguess">Place them by a first guess</button>` : ""}</div>
+          <div class="txlist mt">${shown.length ? shown.map((x) => `<div class="txrow ${x.c === "" ? "open" : ""}">
+            <span class="txd">${esc(shortDay(x.d))}</span>
+            <span class="txt">${esc(x.t)}</span>
+            <span class="txa ${x.a > 0 ? "pos" : ""}">${x.a > 0 ? "+" : "−"}${mc(Math.abs(x.a))}</span>
+            <select class="in txc" data-txc="${esc(x.id)}" aria-label="Where this line belongs">${placeOptions(x.c)}</select>
+            <button class="icobtn" data-act="txdel" data-id="${esc(x.id)}" aria-label="Remove this line">${icon("trash", 18)}</button></div>`).join("")
+            : `<p class="sub">${f ? "Nothing found." : "No lines for " + esc(monthName(mk)) + " yet."}</p>`}</div>
+          ${list.length > shown.length ? `<p class="note mt">Showing the newest ${shown.length} of ${list.length}. Search to narrow it.</p>` : ""}</div>
+      </div></div>`;
+  }
+
+  function treOrder() {
+    const T = state.treasury;
+    return `<div class="tgrid"><div class="stack"><div class="pane pad"><h2 class="rub">Give first, then tell every euro where to go</h2>
+      <div class="frow">${input("treasury.income", T.income, "0", "Expected income each month", "num", "")}${input("treasury.currency", T.currency, "€", "Currency", "num")}</div>
+      <p class="note below">Write the amount as you usually do: 1.234,56 or 1234.56.</p>
+      ${T.buckets.map((b, i) => `<div class="bucket ${BUCKET_RC[i]}"><span><b><i class="sw" aria-hidden="true"></i>${esc(b.name)}</b><span class="note" style="display:block">${esc(b.note)}</span></span>
+        <input class="in pc" id="pc-${i}" inputmode="decimal" data-bind="treasury.buckets.${i}.pct" value="${esc(b.pct)}" aria-label="${esc(b.name)} percent" maxlength="8">
+        <span class="amt" data-amt="${i}">${money(bucketAmount(b))}</span></div>`).join("")}
+      <p class="note mt" id="pct-total" role="status">${pctLine(pctTotal())}</p></div></div>
+      <div class="stack"><div class="pane quiet pad"><h2 class="rub">The four movements, in money</h2>
+        ${MT.moves.map(([, n, t]) => `<p><b>${esc(n)}.</b> ${esc(t)}</p>`).join("")}
+        <p class="note">The order of the parts is the order of love: God first, then justice, then prudence, then needs, then the calling, then gladness.</p></div>
+      <p class="note">The proportions are a starting pattern, not a rule of the Church. Set them with someone you trust. This is not financial advice.</p></div></div>`;
+  }
+
+  function treGoals() {
+    const T = state.treasury, open = T.goals.filter((g) => !g.done), done = T.goals.filter((g) => g.done);
+    const row = (g) => {
+      const w = g.target > 0 ? Math.min(100, Math.round((g.have / g.target) * 100)) : 0, left = Math.max(0, g.target - g.have);
+      const months = isISO(g.by) && g.by > todayISO() ? Math.max(1, Math.round(L.daysBetween(new Date(), fromISO(g.by)) / 30.4)) : 0;
+      return `<div class="pane pad goal ${g.kind === "debt" ? "rc-f2" : "rc-f1"}">
+        <div class="pbar-top"><b>${esc(g.name)}</b><span class="tag">${g.kind === "debt" ? "A debt to repay" : "A reserve to build"}</span></div>
+        <div class="pbar-track" role="img" aria-label="${w} percent"><i style="width:${w}%"></i></div>
+        <p class="sub">${mc(g.have)} ${g.kind === "debt" ? "repaid" : "set aside"} of ${mc(g.target)}${g.done ? " · completed " + esc(prettyISO(g.done)) : left ? " · " + mc(left) + " to go" : ""}${months && left ? " · about " + mc(Math.ceil(left / months)) + " a month to finish by " + esc(prettyISO(g.by)) : ""}</p>
+        ${g.done ? "" : `<div class="frow mt"><label class="fieldset"><span class="lab">${g.kind === "debt" ? "A repayment" : "Set aside"}</span><input class="in" id="gp-${esc(g.id)}" data-draft inputmode="decimal" placeholder="50"></label>
+          <div class="fix"><button class="pill gold" data-act="goalpay" data-id="${esc(g.id)}">Add it</button></div></div>`}
+        <div class="btnrow"><button class="link sm" data-act="goaldel" data-id="${esc(g.id)}">Remove</button></div></div>`;
+    };
+    return `<div class="tgrid"><div class="stack">
+      <div class="pane pad"><h2 class="rub">A new goal</h2>
+        <label class="fieldset"><span class="lab">Name</span><input class="in" id="g-name" data-draft maxlength="80" placeholder="e.g. Three months' reserve, Student loan"></label>
+        <div class="frow"><label class="fieldset"><span class="lab">Kind</span><select class="in" id="g-kind" data-draft><option value="save">A reserve to build</option><option value="debt">A debt to repay</option></select></label>
+          <label class="fieldset"><span class="lab">The whole amount</span><input class="in" id="g-target" data-draft inputmode="decimal" placeholder="3000"></label></div>
+        <div class="frow"><label class="fieldset"><span class="lab">Already done</span><input class="in" id="g-have" data-draft inputmode="decimal" placeholder="0"></label>
+          <label class="fieldset"><span class="lab">Hoped for by (optional)</span><input class="in" type="date" id="g-by" data-draft></label></div>
+        <button class="gold-btn" data-act="goaladd">Add the goal</button></div>
+      <div class="pane quiet pad"><p class="vtext sm"><i>Owe no man any thing, but to love one another.</i></p><p class="note">Romans 13:8. Justice before generosity, and prudence without fear. When a goal is reached, it goes on your timeline of graces.</p></div>
+      </div><div class="stack">${open.length ? open.map(row).join("") : `<p class="sub">No open goals. A reserve of a few months' needs, and a plan for any debt, are the usual first two.</p>`}
+      ${done.length ? `<h2 class="h2 mt">Completed</h2>${done.map(row).join("")}` : ""}</div></div>`;
+  }
+
+  function treTheology() {
+    const moveName = (m) => (MT.moves.find((x) => x[0] === m) || [, ""])[1];
+    return `<p class="lede sm">${esc(MT.lede)}</p>
+      <div class="tgrid"><div class="stack">${MT.chapters.map((c) => `<details class="pane theo"><summary><span class="tag">${esc(moveName(c.move))}</span><b>${esc(c.title)}</b></summary><div class="pad">
+        ${c.verse ? `<blockquote class="quote">${esc(c.verse[0])}<cite>${esc(c.verse[1])} · Douay-Rheims</cite></blockquote>` : ""}
+        <p>${esc(c.text)}</p>
+        ${c.verse2 ? `<blockquote class="quote">${esc(c.verse2[0])}<cite>${esc(c.verse2[1])}</cite></blockquote>` : ""}
+        ${c.ccc ? `<h3 class="rub">The Catechism</h3><ul class="plain ccc">${c.ccc.map(([n, t]) => `<li><b>CCC ${esc(n)}</b> ${esc(t)}</li>`).join("")}</ul>` : ""}
+        ${c.law ? `<p class="note">${esc(c.law)}</p>` : ""}
+        <p class="ask"><span class="rub inl">To carry</span>${esc(c.ask)}</p></div></details>`).join("")}</div>
+      <div class="stack"><div class="pane lit pad"><h2 class="rub">A steward's prayer over money</h2><p class="vtext sm">${esc(MT.prayer)}</p></div>
+        <div class="pane pad"><h2 class="rub">Saints for the purse</h2>${MT.saints.map(([n, t]) => `<p><b>${esc(n)}.</b> ${esc(t)}</p>`).join("")}</div>
+        <div class="pane quiet pad"><h2 class="rub">The monthly examen</h2><ol class="mex">${MT.examen.map((q) => `<li>${esc(q)}</li>`).join("")}</ol></div>
+        <p class="note">${esc(MT.note)} Catechism paragraphs are summarised, not quoted; read them in full to check.</p></div></div>`;
+  }
+
+  // Bring in the lines that a bank file gave, with a first guess for each place.
+  function importRows(res) {
+    const T = state.treasury, have = {};
+    T.tx.forEach((x) => { const p = MN.print(x); have[p] = (have[p] || 0) + 1; });
+    const seenNow = {}, fresh = []; let dup = 0, placed = 0;
+    res.rows.forEach((r) => { const p = MN.print(r); seenNow[p] = (seenNow[p] || 0) + 1; if (seenNow[p] <= (have[p] || 0)) { dup++; return; }
+      const c = MN.guess(r.t, r.a, T.rules); if (c) placed++; fresh.push({ id: uid(), d: r.d, a: r.a, t: r.t, c, s: "csv" }); });
+    const ds = res.rows.map((r) => r.d).sort();
+    ui.imp = { fresh, dup, placed, skipped: res.skipped, format: res.format, from: ds[0], to: ds[ds.length - 1] };
+    render();
+  }
+  function addTx(list) {
+    const T = state.treasury; T.tx = T.tx.concat(list);
+    if (T.tx.length > TX_MAX) { T.tx.sort((a, b) => a.d.localeCompare(b.d)); const cut = T.tx.length - TX_MAX; T.tx = T.tx.slice(cut); flash("The ledger keeps " + TX_MAX + " lines. The oldest " + cut + " were let go."); }
+    save();
+    if (!state.stickers.firstfruits && T.tx.some((x) => x.c === "b0" && x.a < 0)) setTimeout(() => giveSticker("firstfruits"), 400);
+  }
+  // A place chosen by hand is remembered, and lines like it that have no place yet follow it.
+  function placeTx(id, c) {
+    const T = state.treasury, x = T.tx.find((y) => y.id === id); if (!x || !IL.MONEY_PLACES.concat([""]).includes(c)) return;
+    x.c = c; const k = MN.key(x.t); let more = 0;
+    if (k && c) { T.rules[k] = c; const ks = Object.keys(T.rules); if (ks.length > 600) delete T.rules[ks[0]];
+      T.tx.forEach((y) => { if (y !== x && y.c === "" && MN.key(y.t) === k && (c === "in") === (y.a > 0)) { y.c = c; more++; } }); }
+    save(); render();
+    if (more) flash("Placed, and " + more + " more like it.");
+    if (c === "b0" && !state.stickers.firstfruits) setTimeout(() => giveSticker("firstfruits"), 300);
+  }
+
+  /* ───────── the accountability buddy ─────────
+     A name, an agreed rhythm, and a reminder to call. Your notes stay here; nothing is written for you to send. */
+  const BD = IL.BUDDY;
+  const rhythmOf = (b) => BD.rhythms.find((r) => r[0] === b.rhythm) || BD.rhythms[1];
+  // The next call: the agreed weekday, once the rhythm has come round since the last call (or since the agreement began).
+  function buddyNext() {
+    const b = state.buddy; if (!b.name) return null;
+    const last = b.log.length ? b.log[b.log.length - 1].d : "";
+    let d = last ? L.shift(fromISO(last), rhythmOf(b)[2] - 3) : fromISO(isISO(b.since) ? b.since : todayISO());
+    if (!last && L.iso(d) > todayISO()) d = fromISO(todayISO());
+    for (let i = 0; i < 7 && d.getDay() !== b.weekday; i++) d = L.shift(d, 1);
+    return L.iso(d);
+  }
+  const buddyDue = () => { const n = buddyNext(); return n && n <= todayISO() ? n : null; };
+  function buddyEvent() {
+    const b = state.buddy, n = buddyNext(); if (!n) return null;
+    const wd = ICS_WD[b.weekday], rr = b.rhythm === "weekly" ? "FREQ=WEEKLY;BYDAY=" + wd : b.rhythm === "monthly" ? "FREQ=MONTHLY;BYDAY=" + (Math.min(4, Math.ceil(fromISO(n).getDate() / 7))) + wd : "FREQ=WEEKLY;INTERVAL=2;BYDAY=" + wd;
+    return { uid: "buddy", kind: "buddy", field: "heart", date: fromISO(n), time: b.time, minutes: 30, rrule: rr, alarm: 15,
+      summary: "Call with " + b.name, description: [b.agreed, "Bring: " + BD.questions.slice(0, 3).join(" ")].filter(Boolean).join("\n\n") };
+  }
+  function reachLink(b) {
+    const r = (b.reach || "").trim(); if (!r) return "";
+    if (/^\+?[\d\s()-]{6,}$/.test(r)) return `<a class="gold-btn" href="tel:${esc(r.replace(/[^\d+]/g, ""))}">Call ${esc(b.name)}</a>`;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r)) return `<a class="pill gold" href="mailto:${esc(r)}">Write to ${esc(b.name)}</a>`;
+    return "";
+  }
+  function Buddy() {
+    const b = state.buddy, next = buddyNext(), due = buddyDue(), r = rhythmOf(b);
+    const setup = `<div class="pane pad"><h2 class="rub">The agreement</h2>
+      <div class="frow">${input("buddy.name", b.name, "e.g. Nadia", "My buddy")}${input("buddy.reach", b.reach, "Phone or email, optional", "How I reach them")}</div>
+      <div class="frow"><label class="fieldset"><span class="lab">How often</span><select class="in" data-bsel="rhythm">${BD.rhythms.map(([v, l]) => `<option value="${v}" ${b.rhythm === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="fieldset"><span class="lab">On</span><select class="in" data-bsel="weekday">${WEEKDAYS.map((w, i) => `<option value="${i}" ${b.weekday === i ? "selected" : ""}>${w}</option>`).join("")}</select></label>
+        <label class="fieldset fix"><span class="lab">At</span><input class="in tm" type="time" data-bind="buddy.time" id="b-time" value="${esc(b.time)}"></label></div>
+      <span class="lab">The fields we hold each other to</span>
+      <div class="chips">${FIELDS.map((f) => `<button class="chip ${rc(f.id)}" data-act="bfield" data-f="${esc(f.id)}" aria-pressed="${b.fields.includes(f.id)}">${f.n} · ${esc(f.name)}</button>`).join("")}</div>
+      ${area("buddy.agreed", b.agreed, "What we agreed, in a sentence or two.", "What we hold each other to", 3)}</div>`;
+    if (!b.name) return `<h1 class="h1">The accountability buddy</h1><p class="lede">${esc(BD.lede)}</p>
+      <blockquote class="quote">${esc(BD.why)}<cite>${esc(BD.whyRef)} · Douay-Rheims</cite></blockquote>${setup}
+      <div class="pane quiet pad"><h2 class="rub">A simple covenant</h2><ol class="mex">${BD.covenant.map((c) => `<li>${esc(c)}</li>`).join("")}</ol></div><p class="note">${esc(BD.note)}</p>`;
+    return `<h1 class="h1">The accountability buddy</h1><p class="lede">${esc(BD.lede)}</p>
+      <div class="tgrid"><div class="stack">
+        <div class="pane ${due ? "lit" : ""} pad"><span class="rub">${due ? "Due" : "Next call"}</span><h2 class="h2">${esc(b.name)}, ${esc(longDate(next))}${isTime(b.time) ? " at " + esc(b.time) : ""}</h2>
+          <p class="sub">${esc(r[1])} on ${esc(WEEKDAYS[b.weekday])}s${b.fields.length ? ". Holding each other to " + b.fields.map((id) => fieldById(id).n + " " + fieldById(id).name).join(", ") : ""}.</p>
+          <div class="btnrow mt">${reachLink(b)}<button class="pill gold" data-act="blogopen">${ui.blog ? "Close" : "We spoke"}</button>${canSave() || PREVIEW ? `<button class="pill" data-act="bics">Put the calls in my calendar</button>` : ""}</div>
+          ${ui.blog ? `<div class="confirm mt" role="group" aria-label="Note the call"><div class="frow"><label class="fieldset fix"><span class="lab">When</span><input class="in" type="date" id="bl-d" data-draft value="${esc(todayISO())}" max="${esc(todayISO())}"></label></div>
+            <label class="fieldset"><span class="lab">A private note (optional)</span><textarea class="in" id="bl-n" data-draft rows="3" placeholder="What I said I would do. What to pray for."></textarea></label>
+            <div class="btnrow"><button class="gold-btn" data-act="blog">Keep it</button></div></div>` : ""}</div>
+        <div class="pane pad"><h2 class="rub">To bring to the call</h2><p class="sub">For you to look at before you speak. You say what you choose.</p><ol class="mex">${BD.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>
+          ${area("buddy.next", b.next, "What I want to say or ask next time.", "For next time", 2)}</div>
+        ${setup}</div>
+      <div class="stack"><div class="pane pad"><h2 class="rub">Our calls</h2>${b.log.length ? `<ol class="plain blog">${b.log.slice().reverse().map((x) => `<li><b>${esc(prettyISO(x.d))}</b>${x.n ? `<p>${esc(x.n)}</p>` : ""}<button class="link sm" data-act="bldel" data-id="${esc(x.id)}">Remove</button></li>`).join("")}</ol>` : `<p class="sub">After your first call, tap "We spoke". Only the date is needed.</p>`}</div>
+        <div class="pane quiet pad"><h2 class="rub">The covenant</h2><ol class="mex">${BD.covenant.map((c) => `<li>${esc(c)}</li>`).join("")}</ol></div>
+        <p class="note">${esc(BD.note)} The notes here stay on this device.</p>
+        <button class="link" data-act="bend">End this agreement</button>${ui.bend ? `<div class="confirm" role="group"><p>Clear the buddy's name and the agreement? Your notes of past calls are kept.</p><div class="btnrow"><button class="gold-btn" data-act="bendyes">Yes, end it</button><button class="pill" data-act="bend">Keep it</button></div></div>` : ""}</div></div>`;
+  }
+
+  /* ───────── the timeline of graces ─────────
+     Highlights from every field, coloured by field. Stickers appear on it by themselves; reached goals are added to it. */
+  const TL = IL.TIMELINE;
+  function addHighlight(h) {
+    const t = String(h.t || "").trim().slice(0, 120); if (!t || !isISO(h.d)) return null;
+    if (h.k && state.highlights.some((x) => x.k === h.k && x.t === t)) return null;
+    const x = { id: uid(), d: h.d, t, x: String(h.x || "").slice(0, 1000), f: canonField(h.f), k: ["goal", "debt", "buddy"].includes(h.k) ? h.k : "" };
+    state.highlights.push(x); save(); return x;
+  }
+  function timelineItems() {
+    const items = state.highlights.map((h) => Object.assign({ own: true }, h));
+    IL.STICKERS.forEach((k) => { const d = state.stickers[k.id]; if (isISO(d)) items.push({ id: "s-" + k.id, d, t: k.name, x: k.line, f: k.field, k: "sticker" }); });
+    return items.sort((a, b) => b.d.localeCompare(a.d));
+  }
+  function Timeline() {
+    const fl = ui.tlField || "all", all = timelineItems(), items = all.filter((x) => fl === "all" || x.f === fl);
+    const years = []; items.forEach((x) => { const y = x.d.slice(0, 4); if (!years.length || years[years.length - 1][0] !== y) years.push([y, []]); years[years.length - 1][1].push(x); });
+    const form = `<div class="pane pad" id="tl-form"><h2 class="rub">Keep a grace</h2>
+      <div class="frow"><label class="fieldset fix"><span class="lab">Date</span><input class="in" type="date" id="hl-d" value="${esc(ui.tlDate || todayISO())}" max="${esc(todayISO())}"></label>
+        <label class="fieldset"><span class="lab">Field</span><select class="in" id="hl-f">${FIELDS.map((f) => `<option value="${esc(f.id)}" ${(ui.tlNewField || (fl !== "all" ? fl : "soul")) === f.id ? "selected" : ""}>${f.n} · ${esc(f.name)}</option>`).join("")}</select></label></div>
+      <label class="fieldset"><span class="lab">What happened</span><input class="in" id="hl-t" maxlength="120" value="${esc(ui.tlTitle || "")}" placeholder="In a line"></label>
+      <div class="chips">${TL.prompts.map((p) => `<button class="pill" data-act="tlprompt" data-p="${esc(p)}">${esc(p)}</button>`).join("")}</div>
+      <label class="fieldset mt"><span class="lab">Where I saw God in it (optional)</span><textarea class="in" id="hl-x" data-draft rows="2"></textarea></label>
+      <button class="gold-btn" data-act="hladd">Keep it on the timeline</button></div>`;
+    return `<h1 class="h1">The timeline of graces</h1><p class="lede">${esc(TL.lede)}</p>
+      <div class="tgrid"><div class="stack">${form}
+        <div class="pane quiet pad"><p class="note">Stickers come onto the timeline by themselves, and so do the goals and debts you complete in the Treasury. Everything stays on this device.</p></div></div>
+      <div class="stack"><div class="chips tlchips"><button class="pill ${fl === "all" ? "gold" : ""}" data-act="tlf" data-f="all" aria-pressed="${fl === "all"}">All fields</button>${FIELDS.map((f) => `<button class="pill tlpill ${rc(f.id)} ${fl === f.id ? "gold" : ""}" data-act="tlf" data-f="${esc(f.id)}" aria-pressed="${fl === f.id}"><i class="sw" aria-hidden="true"></i>${f.n}</button>`).join("")}</div>
+        ${years.length ? years.map(([y, list]) => `<h2 class="h2 tly">${esc(y)}</h2><ol class="tl">${list.map((x) => { const f = fieldById(x.f);
+          return `<li class="${f ? rc(f.id) : "rc-f0"} ${x.k === "sticker" ? "stk" : ""}"><span class="tldot" aria-hidden="true"></span><div class="tlbody"><span class="tld">${esc(fmt(fromISO(x.d), { day: "numeric", month: "long" }))}${f ? ` · <span class="fname ${rc(f.id)}">${f.n} ${esc(f.name)}</span>` : ""}${x.k === "sticker" ? " · a sticker" : x.k === "goal" || x.k === "debt" ? " · from the Treasury" : ""}</span>
+            <b>${esc(x.t)}</b>${x.x ? `<p>${esc(x.x)}</p>` : ""}${x.own ? `<button class="link sm" data-act="hldel" data-id="${esc(x.id)}">Remove</button>` : ""}</div></li>`; }).join("")}</ol>`).join("")
+          : `<p class="sub">${fl === "all" ? "Nothing on the timeline yet. Begin with one grace you still remember." : "Nothing in this field yet."}</p>`}</div></div>`;
   }
 
   function Prayers() {
@@ -1282,16 +1639,19 @@
     useCalendar();
     const today = litDay(todayISO()), tl = L.line(today);
     ph.need = {}; ph.want = [];
+    // Half-written forms that are not saved state (a new ledger line, a goal, a grace) survive a redraw.
+    const drafts = {}; if (!ui.dropDrafts) root.querySelectorAll("[data-draft]").forEach((n) => { if (n.id) drafts[n.id] = n.value; }); ui.dropDrafts = false;
     const screen = (SCREENS[ui.tab] || Today)();
     const pv = PhotoSheet(), still = pv ? " inert" : ""; // while a photograph is open, the page behind it is at rest
     root.innerHTML = `<header class="top"${still}>${PREVIEW ? `<span class="mark">Illuminated Life</span>` : `<a class="mark" href="index.html" title="About the book and the app">Illuminated Life</a>`}<button class="season-chip" data-act="sub" data-s="year" aria-label="Today: ${esc(L.lineText(today))}. Open the calendar"><span class="sc-text"><b>${bead(today.colour)}${esc(tl.title)}</b>${tl.sub ? `<span>${esc(tl.sub)}</span>` : ""}</span></button></header>
-      <main class="body ${o.nav ? "rise" : ""}" id="main"${still}>${screen}<p class="foot-motto">Everything you hold, held as a gift.</p></main>
+      <main class="body ${o.nav ? "rise" : ""} ${ui.tab === "more" && ["treasury", "buddy", "timeline"].includes(ui.sub) ? "wide" : ""}" id="main"${still}>${screen}<p class="foot-motto">Everything you hold, held as a gift.</p></main>
       <div class="toast" id="toast" role="status" ${ui.toast ? "" : "hidden"}>${esc(ui.toast || "")}</div>
       ${ui.updated && !ui.later.update ? `<div class="update" id="update" role="status"><span>Updated.</span><button class="link" data-act="reload">Reload</button><button class="link dim" data-act="later" data-k="update">Later</button></div>` : ""}
       <nav class="tabbar" aria-label="Sections"${still}>${NAV.map(([id, label, ic]) => `<button data-act="tab" data-t="${id}" ${ui.tab === id ? 'aria-current="page"' : ""}>${icon(ic, 22)}<span>${label}</span></button>`).join("")}</nav>
       ${ui.tab === "more" && ui.sub === "year" ? DaySheet() : ""}${pv}${stickerGift()}${castleOverlay()}
       <div class="book" aria-hidden="true">${Book()}</div>`;
     pTidy();
+    Object.keys(drafts).forEach((id) => { const n = document.getElementById(id); if (n && n.hasAttribute("data-draft")) n.value = drafts[id]; });
     if (keep) {
       let el = null; try { el = root.querySelector(keep.sel); } catch (e) { /* the control is gone */ }
       if (el) {
@@ -1475,6 +1835,7 @@
     while (rv < today && guard++ < 400) rv = L.shift(rv, 90);
     list.push({ uid: "seasonreview", kind: "review", field: F ? F.id : "soul", date: rv, rrule: "FREQ=DAILY;INTERVAL=90", summary: "Season review: walk the fields, 0 to 7",
       description: (F ? "This season's field: " + F.n + " " + F.name + ". " : "") + "Give thanks, look again at the eight, and ask which field is next." });
+    const be = buddyEvent(); if (be) list.push(be); // the calls with the accountability buddy
     if (isISO(state.steward.baptism)) { // the anniversary of Baptism, every year, as a whole day
       const [, bm, bd0] = state.steward.baptism.split("-").map(Number), bd = bm === 2 && bd0 === 29 ? 28 : bd0;
       let when = new Date(now.getFullYear(), bm - 1, bd); if (L.iso(when) < L.iso(now)) when = new Date(now.getFullYear() + 1, bm - 1, bd);
@@ -1967,6 +2328,69 @@
     calday: (el) => { if (!isISO(el.dataset.d)) return; ui.calDay = el.dataset.d; ui.calFocus = el.dataset.d; ui.calOpener = focusKey(el); render(); const sh = document.getElementById("daysheet"); if (sh) { try { sh.focus({ preventScroll: true }); } catch (e) { sh.focus(); } } },
     calstep: (el) => { if (!ui.calDay) return; const d = L.shift(fromISO(ui.calDay), Number(el.dataset.n) === -1 ? -1 : 1); if (d.getFullYear() < 1970 || d.getFullYear() > 2200) return; ui.calDay = ui.calFocus = L.iso(d); ui.cal = { y: d.getFullYear(), m: d.getMonth() }; if (ui.calView === "week") ui.calWeek = ui.calDay; render(); },
     calclose: () => closeSheet(),
+    // The Treasury
+    tre: (el) => { ui.tre = ["overview", "ledger", "order", "goals", "theology"].includes(el.dataset.v) ? el.dataset.v : "overview"; ui.imp = null; render(); },
+    tremonth: (el) => { ui.treMonth = shiftMonth(isMonth(ui.treMonth) ? ui.treMonth : monthOf(todayISO()), Number(el.dataset.n) === -1 ? -1 : 1); render(); },
+    tregomonth: (el) => { if (isMonth(el.dataset.m)) { ui.treMonth = el.dataset.m; render(); } },
+    treunplaced: (el) => { if (el.dataset.v === "ledger") { ui.tre = "ledger"; ui.treUnplaced = true; } else ui.treUnplaced = !ui.treUnplaced; render(); },
+    txadd: () => {
+      const val = (id) => { const n = document.getElementById(id); return n ? n.value : ""; };
+      const d = val("tx-d"), t = val("tx-t").replace(/\s+/g, " ").trim().slice(0, 140), c = val("tx-c"), amt = Math.abs(MN.cents(val("tx-a")));
+      if (!isISO(d)) { flash("Choose a date."); return; }
+      if (!amt) { flash("Write the amount, for example 12,50."); return; }
+      if (!IL.MONEY_PLACES.concat([""]).includes(c)) return;
+      const x = { id: uid(), d, a: c === "in" ? amt : -amt, t: t || placeName(c), c, s: "hand" };
+      const k = MN.key(x.t); if (k && c) state.treasury.rules[k] = c;
+      ui.treMonth = monthOf(d); addTx([x]); ui.dropDrafts = true; render(); flash("Added to " + monthName(monthOf(d)) + ".");
+    },
+    txdel: (el) => { const T = state.treasury, n = T.tx.length; T.tx = T.tx.filter((x) => x.id !== el.dataset.id); if (T.tx.length < n) { save(); render(); flash("Line removed."); } },
+    txguess: () => { let n = 0; state.treasury.tx.forEach((x) => { if (x.c === "") { const c = MN.guess(x.t, x.a, state.treasury.rules); if (c) { x.c = c; n++; } } }); save(); render(); flash(n ? n + (n === 1 ? " line placed. Check it." : " lines placed. Check them.") : "No good guess for these. Place them by hand, and the Treasury learns."); },
+    impyes: () => { const I = ui.imp; if (!I || !I.fresh.length) { ui.imp = null; render(); return; } ui.imp = null; ui.treMonth = monthOf(I.to); ui.treUnplaced = false; addTx(I.fresh); render(); flash(I.fresh.length + (I.fresh.length === 1 ? " line brought in." : " lines brought in.")); },
+    impno: () => { ui.imp = null; render(); },
+    rulesclear: () => { state.treasury.rules = {}; save(); render(); flash("The learned patterns are forgotten. Your lines keep their places."); },
+    goaladd: () => {
+      const val = (id) => { const n = document.getElementById(id); return n ? n.value : ""; };
+      const name = val("g-name").replace(/\s+/g, " ").trim().slice(0, 80), target = Math.abs(MN.cents(val("g-target"))), have = Math.min(target, Math.abs(MN.cents(val("g-have")))), by = val("g-by");
+      if (!name) { flash("Give the goal a name."); return; }
+      if (!target) { flash("Write the whole amount."); return; }
+      state.treasury.goals.push({ id: uid(), name, kind: val("g-kind") === "debt" ? "debt" : "save", target, have, by: isISO(by) && by > todayISO() ? by : "", done: "" });
+      save(); ui.dropDrafts = true; render(); flash("Goal added.");
+    },
+    goalpay: (el) => {
+      const g = state.treasury.goals.find((x) => x.id === el.dataset.id); if (!g || g.done) return;
+      const inp = document.getElementById("gp-" + g.id), c = Math.abs(MN.cents(inp ? inp.value : "")); if (!c) { flash("Write an amount."); return; }
+      g.have = Math.min(g.target, g.have + c); ui.dropDrafts = true;
+      if (g.have >= g.target) {
+        g.done = todayISO();
+        addHighlight({ d: g.done, t: (g.kind === "debt" ? "Free of " : "Reached: ") + g.name, f: "home", k: g.kind === "debt" ? "debt" : "goal", x: (g.kind === "debt" ? "Repaid in full: " : "Set aside in full: ") + mtext(g.target) + "." });
+        save(); render(); flash(g.kind === "debt" ? "Repaid in full. It is on your timeline of graces." : "Reached. It is on your timeline of graces.");
+      } else { save(); render(); flash(mtext(g.target - g.have) + " to go."); }
+    },
+    goaldel: (el) => { const G2 = state.treasury.goals, n = G2.length; state.treasury.goals = G2.filter((x) => x.id !== el.dataset.id); if (state.treasury.goals.length < n) { save(); render(); } },
+    // The accountability buddy
+    bfield: (el) => { const id = canonField(el.dataset.f); if (!id) return; const F2 = state.buddy.fields; state.buddy.fields = F2.includes(id) ? F2.filter((x) => x !== id) : F2.concat([id]); save(); render(); },
+    blogopen: () => { ui.blog = !ui.blog; render(); if (ui.blog) { const n = document.getElementById("bl-n"); if (n) n.focus(); } },
+    blog: () => {
+      const dn = document.getElementById("bl-d"), nn = document.getElementById("bl-n"), d = dn && isISO(dn.value) && dn.value <= todayISO() ? dn.value : todayISO();
+      state.buddy.log.push({ id: uid(), d, n: nn ? nn.value.slice(0, 2000) : "" }); state.buddy.log.sort((a, b) => a.d.localeCompare(b.d));
+      ui.blog = false; ui.dropDrafts = true; save(); render(); flash("Kept. Next call: " + prettyISO(buddyNext()) + ".");
+      if (!state.stickers.twobytwo) setTimeout(() => giveSticker("twobytwo"), 400);
+    },
+    bldel: (el) => { const n = state.buddy.log.length; state.buddy.log = state.buddy.log.filter((x) => x.id !== el.dataset.id); if (state.buddy.log.length < n) { save(); render(); } },
+    bics: () => { const ev = buddyEvent(); if (!ev) return; saveFile("buddy-calls.ics", icsWrap("Buddy calls", icsEvent(ev, icsStamp())), "text/calendar;charset=utf-8").then((ok) => { if (ok) flash("Calendar file saved. Open it to add the calls."); }); },
+    bend: () => { ui.bend = !ui.bend; render(); },
+    bendyes: () => { Object.assign(state.buddy, { name: "", reach: "", agreed: "", next: "", fields: [], since: "" }); ui.bend = false; save(); render(); flash("The agreement is ended. Thank God for it."); },
+    // The timeline of graces
+    tlf: (el) => { ui.tlField = el.dataset.f === "all" || fieldById(el.dataset.f) ? canonField(el.dataset.f) || "all" : "all"; render(); },
+    tlprompt: (el) => { ui.tlTitle = String(el.dataset.p || "").slice(0, 120); render(); const n = document.getElementById("hl-t"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } },
+    hladd: () => {
+      const val = (id) => { const n = document.getElementById(id); return n ? n.value : ""; };
+      const d = val("hl-d"), t = val("hl-t").replace(/\s+/g, " ").trim();
+      if (!t) { flash("Write what happened, in a line."); return; }
+      if (!isISO(d) || d > todayISO()) { flash("Choose a date, today or before."); return; }
+      if (addHighlight({ d, t, x: val("hl-x"), f: val("hl-f") })) { ui.tlTitle = ""; ui.tlDate = ""; ui.dropDrafts = true; render(); flash("Kept on the timeline."); }
+    },
+    hldel: (el) => { const n = state.highlights.length; state.highlights = state.highlights.filter((x) => x.id !== el.dataset.id); if (state.highlights.length < n) { save(); render(); } },
     ...(G ? G.acts : {}),
     gosteward: () => { go("rule"); const el = document.getElementById("steward"); if (el) { el.scrollIntoView({ block: "start" }); window.scrollBy(0, -70); } },
     ...icoActs,
@@ -1980,12 +2404,16 @@
   root.addEventListener("input", (e) => {
     const el = e.target;
     if (el.dataset.mem) { ui.mem[el.dataset.mem] = el.value; return; } // kept for this sitting only, never stored
+    if (el.id === "tx-find") { ui.treFind = el.value.slice(0, 80); render(); return; }
+    if (el.id === "hl-t") { ui.tlTitle = el.value.slice(0, 120); return; }
+    if (el.id === "hl-d") { ui.tlDate = isISO(el.value) ? el.value : ""; return; }
     if (G && G.onInput(el)) return;
     if (el.id === "new-comp") { const l = document.getElementById("new-link"); if (l) l.hidden = el.value !== "custom"; return; }
     if (el.dataset.pcap) { const p = pList(viewDay()).find((x) => x.id === el.dataset.pcap); if (p) { p.caption = el.value.replace(/\s+/g, " ").slice(0, 120); save(); } return; }
     if (el.dataset.bind) {
       setPath(el.dataset.bind, el.value); save();
       if (el.dataset.bind.startsWith("treasury.")) refreshTreasury();
+      if (el.dataset.bind === "buddy.name" && el.value.trim() && !state.buddy.since) state.buddy.since = todayISO();
       if (el.dataset.bind.startsWith("journal.")) { const h = document.getElementById("handoff"); if (h) h.hidden = !(viewDay() === todayISO() && isEvening() && jHas(jGet(todayISO()))); }
       if (el.dataset.rerender) render();
     }
@@ -1997,6 +2425,18 @@
     if (el.id === "cal-region") { state.prefs.region = el.value === "nl" ? "nl" : "general"; save(); render(); flash("Calendar: " + L.REGIONS[state.prefs.region]); }
     if (el.id === "cal-jump" && isISO(el.value)) { const d = fromISO(el.value); ui.cal = { y: d.getFullYear(), m: d.getMonth() }; ui.calFocus = el.value; render(); focusDay(el.value); }
     if (el.dataset.ico) icoAnswer(el);
+    if (el.dataset.txc) placeTx(el.dataset.txc, el.value);
+    if (el.dataset.bsel === "rhythm") { state.buddy.rhythm = IL.BUDDY.rhythms.some((r) => r[0] === el.value) ? el.value : "fortnight"; save(); render(); }
+    if (el.dataset.bsel === "weekday") { const w = Number(el.value); if (Number.isInteger(w) && w >= 0 && w <= 6) { state.buddy.weekday = w; save(); render(); } }
+    if (el.dataset.bind === "buddy.name" || el.dataset.bind === "buddy.time") { state.buddy.name = state.buddy.name.trim().slice(0, 60); if (!isTime(state.buddy.time)) state.buddy.time = "19:00"; save(); render(); }
+    if (el.id === "hl-f") ui.tlNewField = canonField(el.value);
+    if (el.id === "csv-file" && el.files && el.files[0]) {
+      const file = el.files[0]; el.value = "";
+      if (file.size > 8000000) { flash("That file is too large for a bank statement. Nothing was changed."); return; }
+      const fr = new FileReader();
+      fr.onload = () => { const res = MN.readCSV(String(fr.result)); if (res.error) { flash(res.error); return; } importRows(res); };
+      fr.onerror = () => flash("That file could not be read. Nothing was changed."); fr.readAsText(file);
+    }
     if (G) G.onChange(el);
     if (el.dataset.check) { setPath(el.dataset.check, !!el.checked); save(); }
     if (el.dataset.link) {
