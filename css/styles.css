@@ -907,3 +907,6 @@ body { background: var(--paper); background-image: radial-gradient(120% 70% at 5
 .tld .fname { color: var(--rc); font-weight: 500; }
 @media print { .tnav, .mbar { display: none; } }
 .ins, .ccc, .blog { list-style: none; padding-left: 0; }
+.ailist { max-height: 340px; overflow-y: auto; margin: 4px 0 12px; padding: 0 4px; background: var(--card); border-radius: 10px; border: 1px solid var(--gold-pale); }
+.airow { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 6px; border-top: 1px solid var(--line); }
+.airow:first-child { border-top: none; }

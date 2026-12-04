@@ -341,6 +341,7 @@
     tab: "today", sub: null, open: null, gild: null, toast: null, showPrayer: false, day: null, diaryView: "diary",
     printKind: "rule", printRange: "month", today: todayISO(), mem: {}, later: {}, confirmFocus: null, editRule: null, updated: false,
     cal: null, calView: "month", calDay: null, calFocus: null, calWeek: null,
+    ai: { busy: "", msg: "", files: [], ctl: null },
     tre: "overview", treMonth: "", treFind: "", treUnplaced: false, imp: null, blog: false, bend: false, tlField: "all", tlTitle: "", tlDate: "", tlNewField: "",
     // The Icon Screen. The Shadow answers live here, in memory, and nowhere else.
     ico: { view: null, shadow: { a: [], vice: "", keep: false }, sitting: "", del: false }
@@ -1295,8 +1296,10 @@
           <div class="frow"><label class="fieldset"><span class="lab">Where it belongs</span><select class="in" id="tx-c" data-draft>${placeOptions("b3")}</select></label>
             <div class="fix"><button class="gold-btn" data-act="txadd">Add</button></div></div>
           <p class="note">Income goes in as it is. Everything else is counted as going out.</p></div>
+        ${caps.sample ? aiPane() : ""}
         <div class="pane pad"><h2 class="rub">Bring in a bank statement</h2>
-          ${imp ? `<div class="confirm" role="group" aria-label="Bring in these lines"><p>${esc(imp.format)} file: ${imp.fresh.length} new ${imp.fresh.length === 1 ? "line" : "lines"}, from ${esc(prettyISO(imp.from))} to ${esc(prettyISO(imp.to))}.${imp.dup ? " " + imp.dup + " already here, left out." : ""}${imp.skipped ? " " + imp.skipped + " without a date or amount, left out." : ""} ${imp.placed} placed by a first guess; check them.</p>
+          ${imp ? `<div class="confirm" role="group" aria-label="Bring in these lines"><p>${imp.format === "Claude" ? "Claude wrote" : esc(imp.format) + " file:"} ${imp.fresh.length} new ${imp.fresh.length === 1 ? "line" : "lines"}, from ${esc(prettyISO(imp.from))} to ${esc(prettyISO(imp.to))}.${imp.dup ? " " + imp.dup + " already here, left out." : ""}${imp.skipped ? " " + imp.skipped + " without a date or amount, left out." : ""} ${imp.format === "Claude" ? "Check every line before you keep them." : imp.placed + " placed by a first guess; check them."}</p>
+            ${imp.format === "Claude" && imp.fresh.length ? `<div class="txlist ailist">${imp.fresh.slice(0, 60).map((x) => `<div class="airow"><span class="txd">${esc(shortDay(x.d))}</span><span class="txt">${esc(x.t)}<span class="note"> · ${esc(placeName(x.c))}</span></span><span class="txa ${x.a > 0 ? "pos" : ""}">${x.a > 0 ? "+" : "−"}${mc(Math.abs(x.a))}</span></div>`).join("")}</div>${imp.fresh.length > 60 ? `<p class="note">And ${imp.fresh.length - 60} more.</p>` : ""}` : ""}
             <div class="btnrow">${imp.fresh.length ? `<button class="gold-btn" data-act="impyes">Bring them in</button>` : ""}<button class="pill" data-act="impno">${imp.fresh.length ? "Not now" : "Close"}</button></div></div>`
           : `<p class="sub">Export your statement from your bank's website or app (or from PocketSmith) as a CSV file, and choose it here. It is read on this device and never sent anywhere. A month brought in twice adds nothing twice.</p>
             ${PREVIEW ? "" : `<input class="mt" type="file" id="csv-file" accept=".csv,.txt,text/csv,text/plain" aria-label="Choose a bank statement file">`}
@@ -1308,7 +1311,8 @@
         <div class="pane pad">
           <div class="frow"><label class="fieldset"><span class="lab">Find</span><input class="in" id="tx-find" value="${esc(ui.treFind || "")}" placeholder="Search every month" autocomplete="off"></label></div>
           <div class="btnrow"><button class="pill ${ui.treUnplaced ? "gold" : ""}" data-act="treunplaced" aria-pressed="${!!ui.treUnplaced}">Only lines without a place${unplacedAll ? " (" + unplacedAll + ")" : ""}</button>
-            ${unplacedAll ? `<button class="pill" data-act="txguess">Place them by a first guess</button>` : ""}</div>
+            ${unplacedAll ? `<button class="pill" data-act="txguess">Place them by a first guess</button>` : ""}
+            ${unplacedAll && caps.sample ? `<button class="pill gold" data-act="aisort" ${ui.ai.busy ? "disabled" : ""}>${ui.ai.busy === "sort" ? "Claude is sorting…" : "Let Claude place them"}</button>` : ""}</div>
           <div class="txlist mt">${shown.length ? shown.map((x) => `<div class="txrow ${x.c === "" ? "open" : ""}">
             <span class="txd">${esc(shortDay(x.d))}</span>
             <span class="txt">${esc(x.t)}</span>
@@ -1377,13 +1381,79 @@
         <p class="note">${esc(MT.note)} Catechism paragraphs are summarised, not quoted; read them in full to check.</p></div></div>`;
   }
 
+  /* ───────── Claude fills it in (only inside Claude, where the host offers it) ─────────
+     The person's own words, and any pictures they choose, go to Claude; Claude writes lines; nothing is kept until the person says so.
+     Sorting sends only the descriptions and amounts of lines that have no place. */
+  const PARTS_FOR_CLAUDE = () => state.treasury.buckets.map((b, i) => "b" + i + " = " + b.name + ": " + b.note).join("\n");
+  function aiPane() {
+    const A = ui.ai, im = caps.images;
+    return `<div class="pane lit pad" id="ai-fill"><span class="rub">Only here, inside Claude</span><h2 class="h2">Let Claude fill it in</h2>
+      <p class="sub">Tell Claude in your own words what came in and went out${im ? ", or add photographs of receipts or a bank statement" : ""}. Claude writes the lines, places each in one of the six parts, and shows them to you. Nothing is kept until you say so.</p>
+      <label class="fieldset mt"><span class="lab">In my own words</span><textarea class="in" id="ai-text" data-draft rows="4" placeholder="e.g. Groceries at Albert Heijn 42,10 on Monday. Rent 720 on the 3rd. Gave 50 to the parish. A coaching invoice of 1.450 was paid."></textarea></label>
+      ${im ? `<label class="fieldset"><span class="lab">Photographs (optional, up to ${Number(im.maxCount) || 1})</span><input type="file" id="ai-img" multiple accept="${esc((im.mediaTypes || []).join(","))}"></label>${A.files.length ? `<p class="note below">${A.files.length} ${A.files.length === 1 ? "photograph" : "photographs"} chosen. <button class="link sm" data-act="aiclear">Remove</button></p>` : ""}` : ""}
+      <div class="btnrow">${A.busy === "fill" ? `<button class="pill" data-act="aistop">Stop</button><span class="note" role="status">Claude is reading. This can take a minute.</span>` : `<button class="gold-btn" data-act="aifill" ${A.busy ? "disabled" : ""}>Fill it in</button>`}</div>
+      ${A.msg ? `<p class="note mt" role="status">${esc(A.msg)}</p>` : ""}
+      <p class="note mt">What you write or add here is sent to Claude on your own account. Nothing else from the app is. Claude can misread; check each line.</p></div>`;
+  }
+  const aiErr = (e) => {
+    const code = e && e.code;
+    if (["not_granted", "sampling_disabled", "not_declared", "capability_disabled", "capability_removed"].includes(code)) { caps.sample = null; return "Claude is not available here. The ledger and the bank file work the same."; }
+    if (code === "images_unavailable") { caps.images = null; return "Photographs cannot be sent from here. Try words alone."; }
+    return { cancelled: "", rate_limited: "Claude is busy or your usage limit is reached. Try again later.", session_expired: "Sign in to Claude again, then try once more.", image_rejected: "One of the photographs could not be read. Try another.", refused: "Claude declined this. Try different words.", invalid_json: "Claude's answer could not be read. Try again, perhaps with less at once.", prompt_too_large: "That is too much at once. Try one month at a time." }[code] ?? "Something went wrong on the way. Try again.";
+  };
+  function aiFill() {
+    const sample = caps.sample, box = document.getElementById("ai-text"), words = box ? box.value.trim().slice(0, 20000) : "", files = ui.ai.files.slice();
+    if (!sample || ui.ai.busy) return;
+    if (!words && !files.length) { flash("Write what came in and went out" + (caps.images ? ", or add a photograph." : ".")); return; }
+    const ctl = new AbortController(); ui.ai = Object.assign(ui.ai, { busy: "fill", msg: "", ctl }); render();
+    const prompt = "You fill in a personal money ledger for a Catholic household. Today is " + todayISO() + ". The ledger is in " + state.treasury.currency + ".\n" +
+      "From the person's words" + (files.length ? " and the attached photographs (receipts or bank statements)" : "") + ", list every single movement of money they describe. Do not invent any line, and do not add totals or balances as lines.\n" +
+      "Place each line in exactly one place:\nin = income received\n" + PARTS_FOR_CLAUDE() + "\nmove = money moved between the person's own accounts\n" +
+      "Use the date given; if only a weekday or a day of the month is given, take the most recent such date not after today; if no date at all, use today.\n" +
+      'Reply with only JSON: {"lines":[{"date":"YYYY-MM-DD","amount":12.5,"description":"Albert Heijn groceries","place":"b3"}]}. amount is a positive number; the place says whether it came in or went out. description is short, in the person\'s language. At most 200 lines.\n\n' +
+      "The person's words:\n<<<\n" + (words || "(none: read the photographs)") + "\n>>>";
+    sample.json(prompt, files.length ? { signal: ctl.signal, images: files } : { signal: ctl.signal }).then((data) => {
+      const raw = data && Array.isArray(data.lines) ? data.lines : Array.isArray(data) ? data : [];
+      const rows = raw.slice(0, 200).map((x) => {
+        const o = x && typeof x === "object" ? x : {}, c = IL.MONEY_PLACES.includes(o.place) ? o.place : "", n = Math.abs(MN.cents(o.amount));
+        if (!n || n > 1e11) return null;
+        const d = isISO(o.date) && o.date <= todayISO() ? o.date : todayISO();
+        return { d, a: c === "in" ? n : -n, t: String(o.description == null ? "" : o.description).replace(/\s+/g, " ").trim().slice(0, 140) || placeName(c), c };
+      }).filter(Boolean);
+      ui.ai.busy = ""; ui.ai.ctl = null;
+      if (!rows.length) { ui.ai.msg = "Claude found no amounts to write down. Try naming each amount."; render(); return; }
+      ui.ai.msg = ""; ui.ai.files = []; ui.dropDrafts = true; ui.treUnplaced = false;
+      importRows({ rows, skipped: 0, format: "Claude" });
+      const el = document.getElementById("ai-fill"); if (el) el.scrollIntoView({ block: "start" });
+    }, (e) => { ui.ai.busy = ""; ui.ai.ctl = null; ui.ai.msg = aiErr(e); render(); });
+  }
+  function aiSort() {
+    const sample = caps.sample; if (!sample || ui.ai.busy) return;
+    const open = state.treasury.tx.filter((x) => x.c === "").slice(0, 150); if (!open.length) return;
+    const ctl = new AbortController(); ui.ai = Object.assign(ui.ai, { busy: "sort", msg: "", ctl }); render();
+    const list = open.map((x, i) => i + "\t" + x.d + "\t" + (x.a > 0 ? "+" : "-") + (Math.abs(x.a) / 100).toFixed(2) + "\t" + x.t.replace(/\s+/g, " ")).join("\n");
+    const prompt = "Place each line of a personal bank statement (Netherlands, Catholic household) in exactly one place.\n" +
+      "in = income received (positive amounts are usually income)\n" + PARTS_FOR_CLAUDE() + "\nmove = money moved between the person's own accounts\n" +
+      "If you cannot tell, use \"\". Reply with only JSON: {\"places\":[{\"i\":0,\"place\":\"b3\"}]}, one entry per line.\n\nLines (index, date, amount, description):\n" + list;
+    sample.json(prompt, { signal: ctl.signal, modelTier: "quick" }).then((data) => {
+      const got = data && Array.isArray(data.places) ? data.places : Array.isArray(data) ? data : [];
+      let n = 0;
+      got.forEach((p) => { const o = p && typeof p === "object" ? p : {}, i = Number(o.i), x = Number.isInteger(i) ? open[i] : null;
+        if (!x || x.c !== "" || !IL.MONEY_PLACES.includes(o.place)) return;
+        if ((o.place === "in") !== (x.a > 0) && o.place !== "move") return; // income must come in; a part must go out
+        x.c = o.place; n++; });
+      ui.ai.busy = ""; ui.ai.ctl = null; ui.ai.msg = ""; save(); render();
+      flash(n ? "Claude placed " + n + (n === 1 ? " line" : " lines") + ". Check them; change any with the menu." : "Claude could not place these. Place them by hand, and the Treasury learns.");
+    }, (e) => { ui.ai.busy = ""; ui.ai.ctl = null; const m = aiErr(e); if (m) flash(m); render(); });
+  }
+
   // Bring in the lines that a bank file gave, with a first guess for each place.
   function importRows(res) {
     const T = state.treasury, have = {};
     T.tx.forEach((x) => { const p = MN.print(x); have[p] = (have[p] || 0) + 1; });
     const seenNow = {}, fresh = []; let dup = 0, placed = 0;
     res.rows.forEach((r) => { const p = MN.print(r); seenNow[p] = (seenNow[p] || 0) + 1; if (seenNow[p] <= (have[p] || 0)) { dup++; return; }
-      const c = MN.guess(r.t, r.a, T.rules); if (c) placed++; fresh.push({ id: uid(), d: r.d, a: r.a, t: r.t, c, s: "csv" }); });
+      const c = IL.MONEY_PLACES.includes(r.c) ? r.c : MN.guess(r.t, r.a, T.rules); if (c) placed++; fresh.push({ id: uid(), d: r.d, a: r.a, t: r.t, c, s: "csv" }); });
     const ds = res.rows.map((r) => r.d).sort();
     ui.imp = { fresh, dup, placed, skipped: res.skipped, format: res.format, from: ds[0], to: ds[ds.length - 1] };
     render();
@@ -1427,9 +1497,9 @@
   }
   function reachLink(b) {
     const r = (b.reach || "").trim(); if (!r) return "";
-    if (/^\+?[\d\s()-]{6,}$/.test(r)) return `<a class="gold-btn" href="tel:${esc(r.replace(/[^\d+]/g, ""))}">Call ${esc(b.name)}</a>`;
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r)) return `<a class="pill gold" href="mailto:${esc(r)}">Write to ${esc(b.name)}</a>`;
-    return "";
+    if (/^\+?[\d\s()-]{6,}$/.test(r)) return `<a class="gold-btn" href="tel:${esc(r.replace(/[^\d+]/g, ""))}">Call ${esc(b.name)}</a><span class="note">${esc(r)}</span>`;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r)) return `<a class="pill gold" href="mailto:${esc(r)}">Write to ${esc(b.name)}</a><span class="note">${esc(r)}</span>`;
+    return `<span class="note">${esc(r)}</span>`;
   }
   function Buddy() {
     const b = state.buddy, next = buddyNext(), due = buddyDue(), r = rhythmOf(b);
@@ -1709,10 +1779,11 @@
      On the site a file is saved by the browser. In the hosted preview the page cannot save files itself:
      there it asks the host (the "downloads" capability) and the person confirms each save. If the host
      offers nothing, the save buttons are not drawn at all. */
-  const caps = { downloads: null, sample: null };
+  const caps = { downloads: null, sample: null, images: null };
   if (PREVIEW && window.claude && typeof window.claude.use === "function") {
     ["downloads", "sample"].forEach((name) => {
-      try { Promise.resolve(window.claude.use(name)).then((c) => { if (c) { caps[name] = c; render(); } }, () => {}); } catch (e) { /* not offered here */ }
+      try { Promise.resolve(window.claude.use(name)).then((c) => { if (c) { caps[name] = c; render();
+        if (name === "sample" && typeof c.limits === "function") c.limits().then((l) => { if (l && l.images) { caps.images = l.images; render(); } }, () => {}); } }, () => {}); } catch (e) { /* not offered here */ }
     });
   }
   const canSave = () => !PREVIEW || !!caps.downloads;
@@ -2347,6 +2418,10 @@
     txguess: () => { let n = 0; state.treasury.tx.forEach((x) => { if (x.c === "") { const c = MN.guess(x.t, x.a, state.treasury.rules); if (c) { x.c = c; n++; } } }); save(); render(); flash(n ? n + (n === 1 ? " line placed. Check it." : " lines placed. Check them.") : "No good guess for these. Place them by hand, and the Treasury learns."); },
     impyes: () => { const I = ui.imp; if (!I || !I.fresh.length) { ui.imp = null; render(); return; } ui.imp = null; ui.treMonth = monthOf(I.to); ui.treUnplaced = false; addTx(I.fresh); render(); flash(I.fresh.length + (I.fresh.length === 1 ? " line brought in." : " lines brought in.")); },
     impno: () => { ui.imp = null; render(); },
+    aifill: () => aiFill(),
+    aisort: () => aiSort(),
+    aistop: () => { if (ui.ai.ctl) ui.ai.ctl.abort(); },
+    aiclear: () => { ui.ai.files = []; render(); },
     rulesclear: () => { state.treasury.rules = {}; save(); render(); flash("The learned patterns are forgotten. Your lines keep their places."); },
     goaladd: () => {
       const val = (id) => { const n = document.getElementById(id); return n ? n.value : ""; };
@@ -2430,6 +2505,12 @@
     if (el.dataset.bsel === "weekday") { const w = Number(el.value); if (Number.isInteger(w) && w >= 0 && w <= 6) { state.buddy.weekday = w; save(); render(); } }
     if (el.dataset.bind === "buddy.name" || el.dataset.bind === "buddy.time") { state.buddy.name = state.buddy.name.trim().slice(0, 60); if (!isTime(state.buddy.time)) state.buddy.time = "19:00"; save(); render(); }
     if (el.id === "hl-f") ui.tlNewField = canonField(el.value);
+    if (el.id === "ai-img" && el.files) {
+      const im = caps.images || {}, max = Number(im.maxCount) || 1, big = Number(im.maxInputBytes) || 20000000;
+      const picked = Array.from(el.files).filter((f) => f.size <= big); el.value = "";
+      ui.ai.files = ui.ai.files.concat(picked).slice(0, max); if (picked.length < (el.files ? el.files.length : 0)) flash("A photograph was too large and was left out.");
+      render();
+    }
     if (el.id === "csv-file" && el.files && el.files[0]) {
       const file = el.files[0]; el.value = "";
       if (file.size > 8000000) { flash("That file is too large for a bank statement. Nothing was changed."); return; }
