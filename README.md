@@ -20,6 +20,7 @@ Live: https://app.lartedellamore.com/ (the app itself is at /app.html)
 | **The Treasury** (More) | The month at a glance (received, returned, spent, in hand), the six parts against their shares, a year strip and a monthly money examen. A ledger you fill by hand or from your bank's CSV file (ING, Rabobank, ABN AMRO, bunq, Revolut, PocketSmith and others), read on the device; it learns where lines belong. Goals and debts with progress. The theology of money: twelve short chapters with Douay-Rheims Scripture and Catechism paragraphs. |
 | **The accountability buddy** (More) | One person, an agreed rhythm, the fields you hold each other to, questions to bring, private notes of each call, a reminder on Today when a call is due, and the calls in your calendar file. Nothing is written for you to send. |
 | **Claude fills it in** (only inside the Claude artifact) | In the Ledger: write in your own words, or add photographs of receipts or a statement, and Claude writes the lines in the six parts for you to check. "Let Claude place them" sorts lines without a place, sending only their descriptions and amounts. On this website there is no AI; nothing is sent anywhere. |
+| **Scan · documents and wallet** (More) | Photographs of bills, letters, receipts, warranties and tickets are straightened and made into one PDF, named by date and album, and offered as a download. The pictures stay on the device; only the list of what was filed is kept. |
 | **The timeline of graces** (More) | Highlights from every field, 0 to 7, on one line, coloured by field. Stickers and completed goals and debts appear on it by themselves. |
 
 ## Design promises
@@ -33,7 +34,7 @@ Live: https://app.lartedellamore.com/ (the app itself is at /app.html)
 
 ## How it is built
 
-Plain HTML, CSS and JavaScript. No framework, no build step, no dependencies. Open `index.html` (the website) or `app.html` (the app) in a browser and it runs.
+Plain HTML, CSS and JavaScript. No framework and no build step. The one library is jsPDF, kept in `js/` and loaded only when Scan makes a PDF. Open `index.html` (the website) or `app.html` (the app) in a browser and it runs.
 
 ```
 index.html              the website (landing page for the book and the app)
@@ -50,6 +51,8 @@ js/liturgy.js           the Church's year: the General Roman Calendar, day by da
 js/calendar-data.js     the celebrations of the calendar (and the Netherlands)
 js/money.js             the theology of money, the bank-file reader, the buddy and timeline words
 js/app.js               state, screens and events
+js/scan.js              Scan: photographs to PDF, documents and wallet (drawn in its own shadow root)
+js/jspdf.umd.min.js     jsPDF (MIT licence), loaded only when a PDF is made
 sw.js                   offline cache (works once the site is on https)
 manifest.webmanifest    lets a phone install it to the home screen
 icons/                  the rose window icon (icon.svg, and PNGs at 32, 180, 192 and 512 pixels)

@@ -986,6 +986,7 @@
     ["year", "The Church's year", "The whole calendar, day by day", "calendar"],
     ...(GUIDE ? [["calendar", "Into my calendar", "Hand your Rule to Apple, Google or Outlook as a file", "send"]] : []),
     ["treasury", "The Treasury", "Income, giving, spending and goals, with the theology of money", "coin"],
+    ["scan", "Scan · documents and wallet", "Bills, letters, receipts and warranties, made into a PDF and filed by album", "camera", "tab"],
     ["buddy", "The accountability buddy", "One person, an agreed rhythm, a reminder to call", "hands"],
     ["timeline", "The timeline of graces", "Highlights from every field, 0 to 7, on one line", "line"],
     ["prayers", "Prayers of the steward", "Morning, night, and the hard days", "flame"],
@@ -999,7 +1000,7 @@
   if (GUIDE) { SUBS.guide = () => G.guide(); SUBS.calendar = () => G.calendar(); }
   function More() {
     if (!ui.sub || !SUBS[ui.sub]) return `<section class="stack"><h1 class="h1">More</h1><p class="lede">The model beneath the app, and the tools around it.</p>
-      ${MORE.map(([id, t, s, ic]) => `<button class="pane row link-row" data-act="sub" data-s="${id}">${badge(ic, id === "model")}<span class="rowtext"><b>${t}</b><span>${s}</span></span>${icon("chev", 18)}</button>`).join("")}</section>`;
+      ${MORE.map(([id, t, s, ic, act]) => `<button class="pane row link-row" data-act="${act || "sub"}" data-s="${id}" data-t="${id}">${badge(ic, id === "model")}<span class="rowtext"><b>${t}</b><span>${s}</span></span>${icon("chev", 18)}</button>`).join("")}</section>`;
     return `<section class="stack">${back()}${SUBS[ui.sub]()}</section>`;
   }
 
@@ -1647,7 +1648,9 @@
      A re-render keeps the caret, the focused control and the scroll position.
      The entry animation plays only when go() moves to another screen. */
   const NAV = [["today", "Today", "calendar"], ["fields", "Fields", "grid"], ["rule", "Rule", "scroll"], ["diary", "Diary", "pen"], ["more", "More", "more"]];
-  const SCREENS = { today: Today, fields: Fields, rule: Rule, diary: Diary, more: More };
+  // Scan draws itself (js/scan.js) inside this empty room, in its own shadow root. It is opened from More and has no tab of its own.
+  const Scan = () => `<section class="stack"><p><button class="link" data-act="tab" data-t="more">\u2190 More</button></p><h1 class="h1">Scan</h1><p class="lede">Bills, letters and receipts, made into a PDF and filed in the right album. The pictures stay on this device.</p><div id="scan"></div></section>`;
+  const SCREENS = { today: Today, fields: Fields, rule: Rule, diary: Diary, scan: Scan, more: More };
   function focusKey(el) {
     if (!el || el === document.body || !root.contains(el)) return null;
     const k = { sel: null, s: null, e: null };
@@ -2470,7 +2473,9 @@
     gosteward: () => { go("rule"); const el = document.getElementById("steward"); if (el) { el.scrollIntoView({ block: "start" }); window.scrollBy(0, -70); } },
     ...icoActs,
     erase1: () => { const b = document.getElementById("erase2"); if (b) { b.hidden = false; b.focus(); } },
-    erase2: () => { dirty = false; clearTimeout(saveTimer); unreadable = null; try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-unreadable"); } catch (e) { /* nothing stored */ } state = blank(); stateRead = false; ui.mem = {}; ui.open = null; ui.day = null; icoReset();
+    erase2: () => { dirty = false; clearTimeout(saveTimer); unreadable = null; try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-unreadable");
+        // The list of what was scanned goes too, and the page opens fresh so none of it lingers in memory.
+        if (localStorage.getItem("il-scan-log") != null) { localStorage.removeItem("il-scan-log"); setTimeout(() => location.reload(), 900); } } catch (e) { /* nothing stored */ } state = blank(); stateRead = false; ui.mem = {}; ui.open = null; ui.day = null; icoReset();
       if (PHOTOS) PHOTOS.clear().catch(() => {}); // the photographs go with the words
       pForget(); go("today"); flash("Erased"); }
   };
