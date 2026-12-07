@@ -985,6 +985,9 @@
     ["review", "Season review", "Walk the fields, 0 to 7, and choose one", "grid"],
     ["year", "The Church's year", "The whole calendar, day by day", "calendar"],
     ...(GUIDE ? [["calendar", "Into my calendar", "Hand your Rule to Apple, Google or Outlook as a file", "send"]] : []),
+    ["chapelBook", "Rosary · Virtues · Vatican", "The chapel book: the mysteries, the virtues and the Church's documents", "cross", "tool"],
+    ["ruleBoard", "The Rule board", "Life rules, penance, and mistakes turned into lessons", "scroll", "tool"],
+    ["bodyStudio", "The Body studio", "Training and nourishment by how the body feels", "heart", "tool"],
     ["treasury", "The Treasury", "Income, giving, spending and goals, with the theology of money", "coin"],
     ["buddy", "The accountability buddy", "One person, an agreed rhythm, a reminder to call", "hands"],
     ["timeline", "The timeline of graces", "Highlights from every field, 0 to 7, on one line", "line"],
@@ -999,7 +1002,7 @@
   if (GUIDE) { SUBS.guide = () => G.guide(); SUBS.calendar = () => G.calendar(); }
   function More() {
     if (!ui.sub || !SUBS[ui.sub]) return `<section class="stack"><h1 class="h1">More</h1><p class="lede">The model beneath the app, and the tools around it.</p>
-      ${MORE.map(([id, t, s, ic]) => `<button class="pane row link-row" data-act="sub" data-s="${id}">${badge(ic, id === "model")}<span class="rowtext"><b>${t}</b><span>${s}</span></span>${icon("chev", 18)}</button>`).join("")}</section>`;
+      ${MORE.filter((m) => m[4] !== "tool" || (IL.tools && IL.tools[m[0]])).map(([id, t, s, ic, act]) => `<button class="pane row link-row" data-act="${act || "sub"}" data-s="${id}">${badge(ic, id === "model")}<span class="rowtext"><b>${t}</b><span>${s}</span></span>${icon("chev", 18)}</button>`).join("")}</section>`;
     return `<section class="stack">${back()}${SUBS[ui.sub]()}</section>`;
   }
 
@@ -1646,8 +1649,11 @@
   /* ───────── render ─────────
      A re-render keeps the caret, the focused control and the scroll position.
      The entry animation plays only when go() moves to another screen. */
-  const NAV = [["today", "Today", "calendar"], ["fields", "Fields", "grid"], ["rule", "Rule", "scroll"], ["diary", "Diary", "pen"], ["more", "More", "more"]];
-  const SCREENS = { today: Today, fields: Fields, rule: Rule, diary: Diary, more: More };
+  const NAV = [["today", "Today", "calendar"], ["fields", "Fields", "grid"], ["rule", "Rule", "scroll"], ["diary", "Diary", "pen"], ["desk", "Desk", "book"], ["scan", "Scan", "camera"], ["more", "More", "more"]];
+  // The Desk and Scan draw themselves (js/desk.js, js/scan.js) inside these two empty rooms, each in its own shadow root.
+  const Desk = () => `<section class="stack"><h1 class="h1">The steward\u2019s desk</h1><p class="lede">Today\u2019s three, your Rule of Life, the virtues, the faith in summary and your plan, with an assistant for administration.</p><div id="desk"></div></section>`;
+  const Scan = () => `<section class="stack"><h1 class="h1">Scan</h1><p class="lede">Bills, letters and receipts, made into a PDF and filed in the right album.</p><div id="scan"></div></section>`;
+  const SCREENS = { today: Today, fields: Fields, rule: Rule, diary: Diary, desk: Desk, scan: Scan, more: More };
   function focusKey(el) {
     if (!el || el === document.body || !root.contains(el)) return null;
     const k = { sel: null, s: null, e: null };
@@ -2313,6 +2319,7 @@
   const acts = {
     tab: (el) => go(el.dataset.t),
     sub: (el) => go("more", el.dataset.s),
+    tool: (el) => { const t = IL.tools && IL.tools[el.dataset.s]; if (t) t.open(); }, // the chapel book, the Rule board, the Body studio
     back: () => go("more"),
     later: (el) => { ui.later[el.dataset.k] = true; render(); },
     reload: () => { writeNow(); location.reload(); },
@@ -2470,7 +2477,10 @@
     gosteward: () => { go("rule"); const el = document.getElementById("steward"); if (el) { el.scrollIntoView({ block: "start" }); window.scrollBy(0, -70); } },
     ...icoActs,
     erase1: () => { const b = document.getElementById("erase2"); if (b) { b.hidden = false; b.focus(); } },
-    erase2: () => { dirty = false; clearTimeout(saveTimer); unreadable = null; try { localStorage.removeItem(KEY); localStorage.removeItem(KEY + "-unreadable"); } catch (e) { /* nothing stored */ } state = blank(); stateRead = false; ui.mem = {}; ui.open = null; ui.day = null; icoReset();
+    erase2: () => { dirty = false; clearTimeout(saveTimer); unreadable = null; try { [KEY, KEY + "-unreadable"].forEach((k) => localStorage.removeItem(k));
+        // The Desk, the Rule board, the Body studio, the chapel book and the scan list keep their own words; they go too, and the page opens fresh so none of it lingers in memory.
+        if (["il-dash", "il-pages", "il-rule-board", "il-body-studio", "il-chapel-book", "il-scan-log"].filter((k) => { const had = localStorage.getItem(k) != null; localStorage.removeItem(k); return had; }).length) setTimeout(() => location.reload(), 900);
+      } catch (e) { /* nothing stored */ } state = blank(); stateRead = false; ui.mem = {}; ui.open = null; ui.day = null; icoReset();
       if (PHOTOS) PHOTOS.clear().catch(() => {}); // the photographs go with the words
       pForget(); go("today"); flash("Erased"); }
   };
