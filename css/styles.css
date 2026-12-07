@@ -24,7 +24,7 @@
   --gold-pale: #E6D5A8;
   --ink: #1F2D3D;
   --ink2: #40536A;
-  --dim: #5F7083;
+  --dim: #55667A;
   --rose: #9A4C5C;
   --on-gold: #1A1408;
   --edge: #7D8A99;
@@ -844,7 +844,7 @@ body { background: var(--paper); background-image: radial-gradient(120% 70% at 5
 .mcards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 @media (min-width: 760px) { .mcards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .mcard { background: var(--rc-soft); border-color: var(--rc-line); display: flex; flex-direction: column; gap: 2px; }
-.mcard .rub { color: var(--rc); margin: 0; }
+.mcard .rub { color: var(--rc); color: color-mix(in srgb, var(--rc) 62%, var(--ink)); margin: 0; } /* the field's hue, deepened so small capitals stay readable */
 .mnum { font-family: var(--serif); font-weight: 500; font-size: 27px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pbar { padding: 9px 0; border-top: 1px solid var(--line); }
 .pbar:first-of-type { border-top: none; }

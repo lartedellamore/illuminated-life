@@ -232,7 +232,7 @@
     if (keep) { var el = SR.getElementById(keep); if (el && el.focus) try { el.focus({ preventScroll: true }); } catch (e) {} }
   }
 
-  var CSS = ":host{display:block;color-scheme:light;--paper:#fff;--mist:#f2f8fb;--ink:#2e5561;--soft:#557a85;--line:#dcebf0;--gold:#b3925a;--gold-text:#8a6c3c;--cream:#f6ecc9;--sky:#cfe6f3;--rose:#f7dbe2;color:var(--ink);font:16px/1.45 Inter,'Avenir Next','Segoe UI',sans-serif}" +
+  var CSS = ":host{display:block;color-scheme:light;--paper:#fff;--mist:#f2f8fb;--ink:#2e5561;--soft:#4a6f7b;--line:#dcebf0;--gold:#b3925a;--gold-text:#8a6c3c;--cream:#f6ecc9;--sky:#cfe6f3;--rose:#f7dbe2;color:var(--ink);font:16px/1.45 Inter,'Avenir Next','Segoe UI',sans-serif}" +
     "*{box-sizing:border-box;min-width:0}#root{background:var(--mist);border-radius:22px;padding:12px;display:flex;flex-direction:column;gap:14px}" +
     ".card{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}" +
     "h3{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-text);font-weight:600;margin:0}p{margin:0}" +
