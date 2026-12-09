@@ -887,6 +887,11 @@ body { background: var(--paper); background-image: radial-gradient(120% 70% at 5
 .theo .pad > p { line-height: 1.6; }
 .ccc li { padding: 5px 0; font-size: 14px; color: var(--ink2); line-height: 1.45; }
 .ccc b { color: var(--gold-ink); font-weight: 600; margin-right: 4px; }
+p.sm { font-size: 14.5px; line-height: 1.55; color: var(--ink2); }
+.sci li { padding: 5px 0; font-size: 14.5px; color: var(--ink2); line-height: 1.5; }
+.sci .src { display: block; font-size: 12.5px; margin-top: 2px; }
+.note.weigh { margin: 8px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line2); }
+.srcs p.sm { margin: 0 0 10px; line-height: 1.5; overflow-wrap: anywhere; }
 .ask { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--gold-soft); font-family: var(--serif); font-style: italic; font-size: 18px; }
 .bucket .sw, .tlpill .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--rc); margin-right: 8px; vertical-align: 0.1em; }
 .chip.rc-f0[aria-pressed="true"], .chip.rc-f1[aria-pressed="true"], .chip.rc-f2[aria-pressed="true"], .chip.rc-f3[aria-pressed="true"], .chip.rc-f4[aria-pressed="true"], .chip.rc-f5[aria-pressed="true"], .chip.rc-f6[aria-pressed="true"], .chip.rc-f7[aria-pressed="true"] { background: var(--rc-soft); border-color: var(--rc-line); box-shadow: inset 0 0 0 1px var(--rc); }
