@@ -986,6 +986,7 @@
     ["year", "The Church's year", "The whole calendar, day by day", "calendar"],
     ...(GUIDE ? [["calendar", "Into my calendar", "Hand your Rule to Apple, Google or Outlook as a file", "send"]] : []),
     ["treasury", "The Treasury", "Income, giving, spending and goals, with the theology of money", "coin"],
+    ...(IL.MOVE ? [["move", "The daily thirty", "Thirty minutes of movement for the morning, with moving figures", "lily"]] : []),
     ["scan", "Scan · documents and wallet", "Bills, letters, receipts and warranties, made into a PDF and filed by album", "camera", "tab"],
     ["buddy", "The accountability buddy", "One person, an agreed rhythm, a reminder to call", "hands"],
     ["timeline", "The timeline of graces", "Highlights from every field, 0 to 7, on one line", "line"],
@@ -998,6 +999,7 @@
   ];
   const SUBS = { model: Model, icon: Icono, review: Review, year: Year, treasury: Treasury, buddy: Buddy, timeline: Timeline, prayers: Prayers, companions: Companions, backup: Backup, about: About, stickers: Stickers, doorway: Doorway };
   if (GUIDE) { SUBS.guide = () => G.guide(); SUBS.calendar = () => G.calendar(); }
+  if (IL.MOVE) SUBS.move = () => IL.MOVE.screen(); // The daily thirty (js/move.js): field 1, Body and Mind
   function More() {
     if (!ui.sub || !SUBS[ui.sub]) return `<section class="stack"><h1 class="h1">More</h1><p class="lede">The model beneath the app, and the tools around it.</p>
       ${MORE.map(([id, t, s, ic, act]) => `<button class="pane row link-row" data-act="${act || "sub"}" data-s="${id}" data-t="${id}">${badge(ic, id === "model")}<span class="rowtext"><b>${t}</b><span>${s}</span></span>${icon("chev", 18)}</button>`).join("")}</section>`;

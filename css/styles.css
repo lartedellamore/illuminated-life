@@ -910,3 +910,21 @@ body { background: var(--paper); background-image: radial-gradient(120% 70% at 5
 .ailist { max-height: 340px; overflow-y: auto; margin: 4px 0 12px; padding: 0 4px; background: var(--card); border-radius: 10px; border: 1px solid var(--gold-pale); }
 .airow { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 6px; border-top: 1px solid var(--line); }
 .airow:first-child { border-top: none; }
+
+/* ── The daily thirty (js/move.js): four parts, each movement a small line figure that moves ── */
+.mv-bar { display: flex; border: 1px solid var(--line2); border-radius: 12px; overflow: hidden; }
+.mv-bar div { padding: 9px 8px; font-size: 12.5px; line-height: 1.25; min-width: 0; color: var(--ink2); }
+.mv-bar b { display: block; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mv-bar .f1 { background: var(--f1-soft); } .mv-bar .f2 { background: var(--f2-soft); } .mv-bar .f3 { background: var(--f3-soft); } .mv-bar .f4 { background: var(--f4-soft); }
+.mv-part { display: flex; flex-direction: column; gap: 6px; }
+.mv-eye { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.mv-eye.f1 { color: var(--f1); } .mv-eye.f2 { color: var(--f2); } .mv-eye.f3 { color: var(--f3); } .mv-eye.f4 { color: var(--f4); }
+.mv-ex { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.mv-fig { display: block; width: 100%; max-width: 300px; justify-self: center; background: var(--surface); border-radius: 12px; }
+.mv-fig polyline { fill: none; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
+.mv-fig .near { stroke: var(--ink2); } .mv-fig .far { stroke: var(--household-line); } .mv-fig .hd { fill: var(--ink2); }
+.mv-fig .pr { fill: none; stroke: var(--f1-line); stroke-width: 3; stroke-linecap: round; } .mv-fig .blk { fill: var(--card); stroke-width: 2; }
+.mv-dose { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--f1); }
+.mv-cues { margin: 0; padding-left: 18px; font-size: 14.5px; color: var(--ink2); } .mv-cues li { margin-bottom: 3px; }
+@media (min-width: 560px) { .mv-ex { grid-template-columns: 220px minmax(0, 1fr); gap: 16px; } }
+@media print { .mv-fig { max-width: 160px; } }
