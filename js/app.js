@@ -986,6 +986,7 @@
     ["year", "The Church's year", "The whole calendar, day by day", "calendar"],
     ...(GUIDE ? [["calendar", "Into my calendar", "Hand your Rule to Apple, Google or Outlook as a file", "send"]] : []),
     ["treasury", "The Treasury", "Income, giving, spending and goals, with the theology of money", "coin"],
+    ["healing", "Christian Healing", "The Church's teaching beside the research, with sources for both", "heart"],
     ["scan", "Scan · documents and wallet", "Bills, letters, receipts and warranties, made into a PDF and filed by album", "camera", "tab"],
     ["buddy", "The accountability buddy", "One person, an agreed rhythm, a reminder to call", "hands"],
     ["timeline", "The timeline of graces", "Highlights from every field, 0 to 7, on one line", "line"],
@@ -996,7 +997,7 @@
     ["backup", "Keep my words safe", "Back up, restore, or erase what is on this device", "shield"],
     ["about", "About this app", "What it is, and what it must never become", "book"]
   ];
-  const SUBS = { model: Model, icon: Icono, review: Review, year: Year, treasury: Treasury, buddy: Buddy, timeline: Timeline, prayers: Prayers, companions: Companions, backup: Backup, about: About, stickers: Stickers, doorway: Doorway };
+  const SUBS = { model: Model, icon: Icono, review: Review, year: Year, treasury: Treasury, buddy: Buddy, timeline: Timeline, prayers: Prayers, companions: Companions, backup: Backup, about: About, stickers: Stickers, doorway: Doorway, healing: Healing };
   if (GUIDE) { SUBS.guide = () => G.guide(); SUBS.calendar = () => G.calendar(); }
   function More() {
     if (!ui.sub || !SUBS[ui.sub]) return `<section class="stack"><h1 class="h1">More</h1><p class="lede">The model beneath the app, and the tools around it.</p>
@@ -1382,6 +1383,46 @@
         <p class="note">${esc(MT.note)} Catechism paragraphs are summarised, not quoted; read them in full to check.</p></div></div>`;
   }
 
+  /* ───────── Christian Healing (More) ─────────
+     Words in js/healing.js. Ten chapters in three stages, each with the Church's voice and the research side by side, and every source named. */
+  function Healing() {
+    const H = IL.HEALING; if (!H) return `<h1 class="h1">Christian Healing</h1><p class="lede">This room could not be opened.</p>`;
+    const study = (id) => H.studies.find((x) => x.id === id);
+    const cite = (list) => list.map(study).filter(Boolean).map((x) => outLink(x.url, x.short, "out inl")).join(", ");
+    const chapter = (c) => `<details class="pane theo"><summary><b>${esc(c.title)}</b></summary><div class="pad">
+        ${c.verse ? `<blockquote class="quote">${esc(c.verse[0])}<cite>${esc(c.verse[1])} · Douay-Rheims</cite></blockquote>` : ""}
+        <p>${esc(c.text)}</p>
+        ${c.verse2 ? `<blockquote class="quote">${esc(c.verse2[0])}<cite>${esc(c.verse2[1])}</cite></blockquote>` : ""}
+        ${c.ccc ? `<h3 class="rub">The Church</h3><ul class="plain ccc">${c.ccc.map(([n, x]) => `<li><b>CCC ${esc(n)}</b> ${esc(x)}</li>`).join("")}</ul>` : ""}
+        ${c.law ? `<p class="note">${esc(c.law)}</p>` : ""}
+        <h3 class="rub">The research</h3>
+        ${c.sci && c.sci.length ? `<ul class="plain sci">${c.sci.map(([x, src]) => `<li>${esc(x)} <span class="src">${cite(src)}</span></li>`).join("")}</ul>` : ""}
+        <p class="note weigh"><b>How strong is this?</b> ${esc(c.strength)}</p>
+        <p class="ask"><span class="rub inl">To carry</span>${esc(c.ask)}</p></div></details>`;
+    return `<h1 class="h1">Christian Healing</h1><p class="lede">${esc(H.lede)}</p>
+      <div class="tgrid"><div class="stack">
+        <div class="pane quiet pad"><h2 class="rub">How to read this room</h2><p class="sm" style="margin:0">${esc(H.how)}</p></div>
+        ${H.stages.map(([id, name, line]) => `<h2 class="h2 mt">${esc(name)}</h2><p class="note below"><i>${esc(line)}</i> Mark 5</p>${H.chapters.filter((c) => c.stage === id).map(chapter).join("")}`).join("")}
+      </div>
+      <div class="stack">
+        <div class="pane quiet pad"><h2 class="rub">Before anything else</h2><p class="sm" style="margin:0">${esc(H.care)}</p></div>
+        ${crisisNote()}
+        <div class="pane lit pad"><h2 class="rub">A prayer for healing</h2><p class="vtext sm">${esc(H.prayer)}</p></div>
+        <div class="pane quiet pad"><h2 class="rub">A weekly look at the wounds</h2><ol class="mex">${H.examen.map((q) => `<li>${esc(q)}</li>`).join("")}</ol></div>
+        <div class="pane pad"><h2 class="rub">Saints for the sick</h2>${H.saints.map(([n, x]) => `<p><b>${esc(n)}.</b> ${esc(x)}</p>`).join("")}</div>
+        <details class="pane theo"><summary><b>Sources</b></summary><div class="pad srcs">
+          <h3 class="rub">The Church</h3><p class="sm">Scripture is quoted from the Douay-Rheims Bible.</p>
+          ${H.church.map(([n, x, url]) => `<p class="sm"><b>${esc(n)}.</b> ${esc(x)} ${outLink(url, "Read", "out inl")}</p>`).join("")}
+          <h3 class="rub">The books</h3>
+          ${H.books.map(([who, title, ed, x]) => `<p class="sm"><b>${esc(who)}</b>, <i>${esc(title)}</i>. ${esc(ed)} ${esc(x)}</p>`).join("")}
+          <p class="note">These four books are summarised from their publishers' descriptions and reviews, not quoted. Read them for themselves.</p>
+          <h3 class="rub">The studies</h3>
+          ${H.studies.map((x) => `<p class="sm">${esc(x.ref)} ${outLink(x.url, "DOI", "out inl")}</p>`).join("")}
+        </div></details>
+        <p class="note">${esc(H.note)} This room was written for the app and awaits a priest's review.</p>
+      </div></div>`;
+  }
+
   /* ───────── Claude fills it in (only inside Claude, where the host offers it) ─────────
      The person's own words, and any pictures they choose, go to Claude; Claude writes lines; nothing is kept until the person says so.
      Sorting sends only the descriptions and amounts of lines that have no place. */
@@ -1717,7 +1758,7 @@
     const screen = (SCREENS[ui.tab] || Today)();
     const pv = PhotoSheet(), still = pv ? " inert" : ""; // while a photograph is open, the page behind it is at rest
     root.innerHTML = `<header class="top"${still}>${PREVIEW ? `<span class="mark">Illuminated Life</span>` : `<a class="mark" href="index.html" title="About the book and the app">Illuminated Life</a>`}<button class="season-chip" data-act="sub" data-s="year" aria-label="Today: ${esc(L.lineText(today))}. Open the calendar"><span class="sc-text"><b>${bead(today.colour)}${esc(tl.title)}</b>${tl.sub ? `<span>${esc(tl.sub)}</span>` : ""}</span></button></header>
-      <main class="body ${o.nav ? "rise" : ""} ${ui.tab === "more" && ["treasury", "buddy", "timeline"].includes(ui.sub) ? "wide" : ""}" id="main"${still}>${screen}<p class="foot-motto">Everything you hold, held as a gift.</p></main>
+      <main class="body ${o.nav ? "rise" : ""} ${ui.tab === "more" && ["treasury", "buddy", "timeline", "healing"].includes(ui.sub) ? "wide" : ""}" id="main"${still}>${screen}<p class="foot-motto">Everything you hold, held as a gift.</p></main>
       <div class="toast" id="toast" role="status" ${ui.toast ? "" : "hidden"}>${esc(ui.toast || "")}</div>
       ${ui.updated && !ui.later.update ? `<div class="update" id="update" role="status"><span>Updated.</span><button class="link" data-act="reload">Reload</button><button class="link dim" data-act="later" data-k="update">Later</button></div>` : ""}
       <nav class="tabbar" aria-label="Sections"${still}>${NAV.map(([id, label, ic]) => `<button data-act="tab" data-t="${id}" ${ui.tab === id ? 'aria-current="page"' : ""}>${icon(ic, 22)}<span>${label}</span></button>`).join("")}</nav>
